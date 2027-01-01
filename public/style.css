@@ -172,6 +172,11 @@ body {
   padding: 14px 16px 8px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.25);
 }
+.summary-datetime {
+  display: flex; justify-content: flex-end; align-items: flex-end; gap: 5px;
+  font-size: 13px; line-height: 1.45; margin-bottom: 8px;
+}
+.summary-datetime .summary-value { flex: 0 1 150px; }
 .mem-summary-lines { display: flex; flex-direction: column; gap: 3px; max-width: 260px; }
 .summary-line { display: flex; align-items: flex-end; gap: 5px; font-size: 13px; line-height: 1.45; }
 .summary-label { flex: none; color: #111827; white-space: nowrap; }

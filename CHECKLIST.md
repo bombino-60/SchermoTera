@@ -54,8 +54,8 @@ Spunta `[x]` man mano.
 - [ ] I comandi Tera funzionano: `%%SpecCode11` Memorizzazione, `%%SpecCode10` Tempo reale, `%%SpecCode17` Record totali, `%%SpecCode18` Cancella memoria.
 
 ## 5. MEMORIA e dettaglio articolo
-- [ ] Ogni riga mostra quantità, codice, eventuale descrizione, data/ora, lotto/scadenza/foto.
-- [ ] Quando si acquisisce un nuovo codice, sotto la riga compare subito la **finestra grigia di riepilogo** (dati non editabili): Ref., Quantità, Lotto, Data produzione, Data scadenza, Foto Presente SI/NO.
+- [ ] Ogni riga mostra solo quantità, codice ed eventuale descrizione (niente riga data/ora/lotto/foto, per righe più basse).
+- [ ] Quando si acquisisce un nuovo codice, sotto la riga compare subito la **finestra grigia di riepilogo** (dati non editabili): Rilevato Data ora, Ref., Quantità, Lotto, Data produzione, Data scadenza, Foto Presente SI/NO.
 - [ ] Nella finestra grigia il pulsante **Modifica** apre la pagina di modifica (dettaglio codice) con tutti i campi editabili.
 - [ ] Dopo il salvataggio la finestra grigia mostra i dati aggiornati.
 - [ ] Toccando una riga già in MEMORIA si apre/chiude la finestra grigia di riepilogo (non apre direttamente la modifica).

@@ -204,14 +204,6 @@
         desc.textContent = r.description;
         main.appendChild(desc);
       }
-      const sub = document.createElement('div');
-      sub.className = 'mem-sub';
-      const extras = [];
-      if (r.lotCode) extras.push(`L ${r.lotCode}`);
-      if (r.expiryDate) extras.push(`scad. ${fmtDate(r.expiryDate)}`);
-      if (r.hasPhoto) extras.push('foto');
-      sub.textContent = `${fmtTime(r.time)} · ${formatLabel(r.format)}${extras.length ? ' · ' + extras.join(' · ') : ''}`;
-      main.appendChild(sub);
       row.appendChild(main);
 
       const del = document.createElement('button');
@@ -244,6 +236,17 @@
     const panel = document.createElement('div');
     panel.className = 'mem-summary';
     panel.dataset.id = String(record.id);
+    const when = document.createElement('div');
+    when.className = 'summary-datetime';
+    const whenLabel = document.createElement('span');
+    whenLabel.className = 'summary-label';
+    whenLabel.textContent = 'Rilevato Data ora:';
+    const whenValue = document.createElement('span');
+    whenValue.className = 'summary-value';
+    whenValue.textContent = fmtTime(record.time);
+    when.appendChild(whenLabel);
+    when.appendChild(whenValue);
+    panel.appendChild(when);
     const lines = document.createElement('div');
     lines.className = 'mem-summary-lines';
     const rows = [
