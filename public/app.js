@@ -5,6 +5,8 @@
   let activeRecordId = null;
   let toastTimer = null;
   let es = null;
+  let controlsCollapsed = false;
+  const CONTROLS_COLLAPSED_KEY = 'schermotera.controlsCollapsed';
 
   const FORMAT_LABELS = {
     MANUAL: 'Inserimento manuale',
@@ -536,8 +538,27 @@
     }
   }
 
+  function applyControlsVisibility(collapsed, persist) {
+    controlsCollapsed = Boolean(collapsed);
+    const block = $('controlsBlock');
+    const btn = $('brandToggle');
+    if (block) block.classList.toggle('hidden', controlsCollapsed);
+    if (btn) {
+      btn.setAttribute('aria-expanded', controlsCollapsed ? 'false' : 'true');
+      btn.title = controlsCollapsed ? 'Mostra pulsanti e stato' : 'Nascondi pulsanti e stato';
+    }
+    if (persist) {
+      try { localStorage.setItem(CONTROLS_COLLAPSED_KEY, controlsCollapsed ? '1' : '0'); } catch { /* ignore */ }
+    }
+  }
+
+  function toggleControls() {
+    applyControlsVisibility(!controlsCollapsed, true);
+  }
+
   function bindEvents() {
     $('manualForm').addEventListener('submit', submitManual);
+    $('brandToggle').addEventListener('click', toggleControls);
     $('inventoryBtn').addEventListener('click', () => { void sendToMagazzino('inventory', $('inventoryBtn')); });
     $('pistolBtn').addEventListener('click', () => { void sendToMagazzino('pistol', $('pistolBtn')); });
     $('clearBtn').addEventListener('click', clearMemory);
@@ -597,6 +618,9 @@
 
   async function init() {
     bindEvents();
+    let startCollapsed = false;
+    try { startCollapsed = localStorage.getItem(CONTROLS_COLLAPSED_KEY) === '1'; } catch { /* ignore */ }
+    applyControlsVisibility(startCollapsed, false);
     // Cursore subito nel campo di inserimento codice all'apertura della pagina.
     focusManualInput();
     requestAnimationFrame(focusManualInput);

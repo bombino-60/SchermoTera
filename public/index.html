@@ -11,10 +11,10 @@
   <div class="app" id="app">
     <header class="topbar">
       <button type="button" class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
-      <div class="brand-wrap">
-        <div class="brand"><span class="brand-terra">Tera</span><span class="brand-rest">D5100e</span></div>
+      <button type="button" class="brand-wrap" id="brandToggle" aria-expanded="true" title="Nascondi pulsanti e stato">
+        <div class="brand"><span class="brand-terra">Tera</span><span class="brand-rest">D5100e</span><span class="brand-caret" id="brandCaret" aria-hidden="true">▾</span></div>
         <div class="brand-sub">Schermo pistola · 2D Barcode Reader</div>
-      </div>
+      </button>
       <span class="led-dot warn" id="ledDot" title="Magazzino non rilevato"></span>
       <span class="battery-pill" id="batteryPill" title="Stato">100%</span>
     </header>
@@ -27,15 +27,17 @@
     </div>
 
     <main class="content">
-      <section class="action-top">
-        <button type="button" class="action-btn blue" id="inventoryBtn">Inventario</button>
-        <button type="button" class="action-btn red" id="clearBtn">Cancella</button>
-      </section>
-      <section class="action-bottom">
-        <button type="button" class="action-btn green wide" id="pistolBtn">Scarica pistola</button>
-      </section>
-      <div class="hint-line" id="hintLine">In attesa di codici dalla pistola…</div>
-      <div class="hid-line" id="hidLine">Cattura HID USB: verifica…</div>
+      <div class="controls-collapsible" id="controlsBlock">
+        <section class="action-top">
+          <button type="button" class="action-btn blue" id="inventoryBtn">Inventario</button>
+          <button type="button" class="action-btn red" id="clearBtn">Cancella</button>
+        </section>
+        <section class="action-bottom">
+          <button type="button" class="action-btn green wide" id="pistolBtn">Scarica pistola</button>
+        </section>
+        <div class="hint-line" id="hintLine">In attesa di codici dalla pistola…</div>
+        <div class="hid-line" id="hidLine">Cattura HID USB: verifica…</div>
+      </div>
 
       <section class="panel manual-panel">
         <label class="manual-label" for="manualInput">Invia codice a mano (test)</label>

@@ -37,8 +37,19 @@ body {
   border: 0; background: transparent; color: var(--text); font-size: 27px; line-height: 1;
   padding: 2px 8px 2px 0; cursor: pointer;
 }
-.brand-wrap { flex: 1; min-width: 0; }
+.brand-wrap {
+  flex: 1; min-width: 0;
+  border: 0; background: transparent; color: inherit; font: inherit; text-align: left;
+  padding: 0; margin: 0; cursor: pointer; display: block;
+}
+.brand-wrap:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 8px; }
+.brand-wrap:active .brand { opacity: .82; }
 .brand { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.brand-caret {
+  display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 700;
+  color: var(--muted); vertical-align: 2px; transition: transform .15s ease;
+}
+.brand-wrap[aria-expanded="false"] .brand-caret { transform: rotate(-90deg); }
 .brand-terra { color: var(--orange); }
 .brand-rest { color: var(--text); }
 .brand-sub { font-size: 10.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -68,6 +79,7 @@ body {
 }
 
 .content { display: flex; flex-direction: column; gap: 10px; }
+.controls-collapsible { display: flex; flex-direction: column; gap: 10px; }
 .action-top { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .action-bottom { display: flex; }
 .action-btn {
@@ -259,6 +271,7 @@ body {
   .led-dot { width: 36px; height: 36px; }
   .battery-pill { font-size: 13px; padding: 6px 10px; border-radius: 10px; }
   .content { gap: 14px; }
+  .controls-collapsible { gap: 14px; }
   .action-top { gap: 14px; }
   .action-btn { min-height: 56px; font-size: 16px; padding: 12px 16px; border-radius: 14px; }
   .action-btn.wide { min-height: 68px; font-size: 18px; }
@@ -306,6 +319,7 @@ body {
 @media (min-width: 900px) {
   .app { max-width: 760px; padding: max(26px, env(safe-area-inset-top)) 28px calc(40px + env(safe-area-inset-bottom)); }
   .content { display: flex; flex-direction: column; gap: 14px; }
+  .controls-collapsible { display: flex; flex-direction: column; gap: 14px; }
   .detail-modal { max-width: 680px; }
   .detail-title { padding: 24px 32px 10px; }
   .detail-scroll { padding: 8px 32px 12px; }

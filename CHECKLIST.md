@@ -11,6 +11,13 @@ Spunta `[x]` man mano.
 - [ ] **Scarica pistola** è **verde**.
 - [ ] I pulsanti hanno aspetto realistico (gradiente, ombra, effetto premuto).
 
+## 1a. Logo che nasconde/mostra i comandi
+- [ ] Toccando il logo **TeraD5100e** in alto si nasconde il blocco con i 3 pulsanti e i due testi di stato (MEMORIA/HID).
+- [ ] I riquadri sottostanti (inserimento manuale, MEMORIA, CRONOLOGIA) scorrono in su liberando spazio alle righe codice.
+- [ ] Toccando di nuovo il logo il blocco ricompare; la freccetta accanto al logo ruota.
+- [ ] Lo stato nascosto/visibile viene ricordato anche ricaricando la pagina.
+- [ ] La scelta funziona anche con tastiera (il logo è un pulsante focalizzabile, Invio/Spazio).
+
 ## 1b. Responsive mobile-first (telefono e tablet)
 - [ ] Su cellulare in verticale (es. 390×844) tutto sta nello schermo, nessuno scroll orizzontale.
 - [ ] Su cellulare piccolo (es. 320×568) non ci sono sovrapposizioni o tagli; il dettaglio scorre e SALVA/CHIUDI restano visibili.
