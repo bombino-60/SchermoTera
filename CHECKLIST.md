@@ -17,6 +17,9 @@ Spunta `[x]` man mano.
 - [ ] Con **CRI Magazzino acceso e sbloccato/pronto** la luce è **verde**.
 - [ ] La luce cambia da sola entro pochi secondi (circa 2 s), senza ricaricare la pagina.
 - [ ] Nel menu ☰ compare lo stato esteso di Magazzino (pronto / bloccato / non rilevato).
+- [ ] Premendo **Inventario** o **Scarica pistola** con Magazzino chiuso compare un **pop-up esplicito** “CRI Magazzino non aperto”.
+- [ ] Premendo **Inventario** o **Scarica pistola** con Magazzino bloccato/in login compare un **pop-up esplicito** “CRI Magazzino bloccato / in login”.
+- [ ] Il pop-up si chiude con **OK**, toccando fuori o con Esc.
 
 ## 3. Cattura pistola USB in modalità HID (tastiera)
 - [ ] Con SchermoTera avviato, una scansione della pistola viene intercettata **senza aprire pagine sul PC**.

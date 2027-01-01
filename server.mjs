@@ -388,14 +388,14 @@ export function createSchermoTeraApp(options = {}) {
   async function sendCodesToMagazzino(target) {
     const lines = core.buildSendLines();
     if (!lines.length) {
-      return { ok: false, status: 400, message: 'Memoria vuota: nessun codice da inviare.' };
+      return { ok: false, status: 400, code: 'EMPTY_MEMORY', message: 'Memoria vuota: nessun codice da inviare.' };
     }
     const text = lines.map((l) => l.replace(/\r?\n$/, '')).join('\n');
     const srv = await findMagazzinoServer();
     if (!srv) {
       return {
-        ok: false, status: 502,
-        message: 'CRI Magazzino non raggiungibile: apri CRI Magazzino sul PC e riprova.',
+        ok: false, status: 502, code: 'MAGAZZINO_NOT_FOUND',
+        message: 'Non e\' possibile inviare i codici: CRI Magazzino non e\' aperto o non e\' raggiungibile sul PC. Apri CRI Magazzino e riprova.',
       };
     }
     const apiPath = target === 'inventory' ? '/api/schermotera/inventory' : '/api/schermotera/pistol-text';
@@ -403,15 +403,18 @@ export function createSchermoTeraApp(options = {}) {
     const json = r.json || {};
     if (r.status === 404) {
       return {
-        ok: false, status: 502,
-        message: 'CRI Magazzino non aggiornato: aggiorna CRI Magazzino per usare questo pulsante.',
+        ok: false, status: 502, code: 'MAGAZZINO_OLD',
+        message: 'Non e\' possibile inviare i codici: CRI Magazzino non e\' aggiornato. Aggiorna CRI Magazzino e riprova.',
       };
     }
     if (r.status === 423 || json.code === 'SESSION_LOCKED') {
-      return { ok: false, status: 423, message: json.message || 'CRI Magazzino è bloccato o in login sul PC. Sbloccalo e riprova.' };
+      return {
+        ok: false, status: 423, code: 'SESSION_LOCKED',
+        message: 'Non e\' possibile inviare i codici: CRI Magazzino e\' bloccato o in login sul PC. Sbloccalo e riprova.',
+      };
     }
     if (r.status < 200 || r.status >= 300 || json.ok === false) {
-      return { ok: false, status: 422, message: String(json.message || r.error || `Errore Magazzino (HTTP ${r.status}).`) };
+      return { ok: false, status: 422, code: 'MAGAZZINO_ERROR', message: String(json.message || r.error || `Errore Magazzino (HTTP ${r.status}).`) };
     }
     const file = writeOutbox(lines);
     let message;
@@ -764,7 +767,7 @@ export function createSchermoTeraApp(options = {}) {
         const target = pathname === '/api/send/inventory' ? 'inventory' : 'pistol';
         const result = await sendCodesToMagazzino(target);
         if (!result.ok) {
-          sendJson(res, result.status || 400, { ok: false, message: result.message });
+          sendJson(res, result.status || 400, { ok: false, code: result.code || 'ERROR', message: result.message });
           return;
         }
         sendJson(res, 200, { ok: true, data: result.data, state: statePayload() });

@@ -46,6 +46,16 @@
     toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
   }
 
+  function showPopup(title, message) {
+    $('infoTitle').textContent = title || 'Attenzione';
+    $('infoMessage').textContent = message || '';
+    $('infoOverlay').classList.remove('hidden');
+  }
+
+  function closePopup() {
+    $('infoOverlay').classList.add('hidden');
+  }
+
   async function api(url, options = {}) {
     const res = await fetch(url, {
       cache: 'no-store',
@@ -56,7 +66,10 @@
     try { json = await res.json(); } catch { /* ignore */ }
     if (!res.ok || (json && json.ok === false)) {
       const msg = (json && json.message) || `Errore HTTP ${res.status}`;
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.status = res.status;
+      err.code = (json && json.code) || '';
+      throw err;
     }
     return json;
   }
@@ -485,7 +498,14 @@
       const after = await confirmOverwritePhotos(out);
       if (after && after !== msg) showToast(after, 5000);
     } catch (err) {
-      showToast(err.message || 'Invio non riuscito.', 5500);
+      const msg = err.message || 'Invio non riuscito.';
+      let title = 'Invio non riuscito';
+      if (err.code === 'MAGAZZINO_NOT_FOUND') title = 'CRI Magazzino non aperto';
+      else if (err.code === 'SESSION_LOCKED') title = 'CRI Magazzino bloccato / in login';
+      else if (err.code === 'MAGAZZINO_OLD') title = 'CRI Magazzino da aggiornare';
+      else if (err.code === 'EMPTY_MEMORY') title = 'Memoria vuota';
+      showToast(msg, 5000);
+      showPopup(title, msg);
     } finally {
       btn.disabled = false;
     }
@@ -521,6 +541,10 @@
       $('menuPanel').classList.toggle('hidden');
     });
     $('menuClose').addEventListener('click', () => $('menuPanel').classList.add('hidden'));
+    $('infoOkBtn').addEventListener('click', closePopup);
+    $('infoOverlay').addEventListener('click', (ev) => {
+      if (ev.target === $('infoOverlay')) closePopup();
+    });
     $('detailCloseBtn').addEventListener('click', closeDetail);
     $('detailSaveBtn').addEventListener('click', saveDetail);
     $('detailOverlay').addEventListener('click', (ev) => {
@@ -535,7 +559,8 @@
     $('photoRemoveBtn').addEventListener('click', removePhoto);
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
-        if (!$('detailOverlay').classList.contains('hidden')) closeDetail();
+        if (!$('infoOverlay').classList.contains('hidden')) closePopup();
+        else if (!$('detailOverlay').classList.contains('hidden')) closeDetail();
         else $('menuPanel').classList.add('hidden');
       }
     });

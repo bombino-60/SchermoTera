@@ -203,6 +203,15 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.equal(rec.lotCode, 'LOT9');
     assert.equal(rec.expiryDate, '2030-12-31');
   });
+
+  it('senza Magazzino aperto Inventario/Scarica pistola restituiscono MAGAZZINO_NOT_FOUND', async () => {
+    await scan(base, '80725497');
+    const r = await fetch(`${base}/api/send/pistol`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(r.status, 502);
+    const j = await r.json();
+    assert.equal(j.code, 'MAGAZZINO_NOT_FOUND');
+    assert.match(j.message, /non e' aperto o non e' raggiungibile/);
+  });
 });
 
 describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
@@ -214,6 +223,7 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
   const received = [];
   const schermoReceived = [];
   let existing = true;
+  let sessionLocked = false;
 
   before(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'schermotera-mag-'));
@@ -229,6 +239,11 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
         }
         if (req.method === 'POST' && req.url === '/api/schermotera/pistol-text') {
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          if (sessionLocked) {
+            res.writeHead(423, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, code: 'SESSION_LOCKED', message: 'Magazzino bloccato.' }));
+            return;
+          }
           schermoReceived.push({ target: 'pistol', text: body.text });
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: true, data: { sent: true } }));
@@ -251,6 +266,11 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           // Sonda di stato SchermoTera (corpo vuoto): nessun salvataggio, solo controllo sessione sbloccata.
           if (!body.code) {
+            if (sessionLocked) {
+              res.writeHead(423, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ ok: false, code: 'SESSION_LOCKED', message: 'Magazzino bloccato.' }));
+              return;
+            }
             res.writeHead(400, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ ok: false, code: 'VALIDATION', message: 'Codice prodotto mancante.' }));
             return;
@@ -345,6 +365,19 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
     assert.match(pisJson.data.message, /Scarico pistola/);
     assert.equal(schermoReceived[1].target, 'pistol');
     assert.equal(schermoReceived[1].text, '8055136822059**Vspe**\n899989657');
+  });
+
+  it('segnala esplicitamente Magazzino bloccato/in login con codice SESSION_LOCKED', async () => {
+    sessionLocked = true;
+    try {
+      const r = await fetch(`${base}/api/send/pistol`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      assert.equal(r.status, 423);
+      const j = await r.json();
+      assert.equal(j.code, 'SESSION_LOCKED');
+      assert.match(j.message, /bloccato o in login/);
+    } finally {
+      sessionLocked = false;
+    }
   });
 
   it('rileva CRI Magazzino acceso e pronto (sbloccato) per la luce della pagina', async () => {
