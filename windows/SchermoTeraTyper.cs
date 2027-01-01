@@ -165,13 +165,18 @@ namespace SchermoTeraTyper
             catch { }
         }
 
-        /// <summary>Ritorna true se ha cambiato finestra in primo piano.</summary>
-        public static bool FocusTarget(string target)
+        /// <summary>
+        /// Porta in primo piano l'app di destinazione. Ritorna false se non esiste nessuna finestra
+        /// del processo/ titolo richiesto (in tal caso NON si deve digitare in un'altra applicazione).
+        /// switched = true se la finestra in primo piano e' cambiata.
+        /// </summary>
+        public static bool EnsureForeground(string target, out bool switched)
         {
+            switched = false;
             string t = (target ?? "").Trim();
-            if (t.Length == 0 || t == "*") return false;
+            if (t.Length == 0 || t == "*") return true;
             IntPtr fg = Native.GetForegroundWindow();
-            if (fg != IntPtr.Zero && ProcessMatches(fg, t)) return false;
+            if (fg != IntPtr.Zero && ProcessMatches(fg, t)) return true;
 
             IntPtr found = FindWindow(t, false);
             if (found == IntPtr.Zero) found = FindWindow(t, true);
@@ -195,7 +200,8 @@ namespace SchermoTeraTyper
                     Native.BringWindowToTop(found);
                 }
                 Thread.Sleep(180);
-                return Native.GetForegroundWindow() == found;
+                switched = true;
+                return true;
             }
             catch { return false; }
         }
@@ -345,7 +351,16 @@ namespace SchermoTeraTyper
                     }
                 }
                 bool switched = false;
-                try { switched = WindowFocus.FocusTarget(targetProcess); } catch { switched = false; }
+                bool targetFound = true;
+                try { targetFound = WindowFocus.EnsureForeground(targetProcess, out switched); } catch { targetFound = true; }
+                if (!targetFound)
+                {
+                    Console.OutputEncoding = new UTF8Encoding(false);
+                    string wanted = (targetProcess ?? "").Trim();
+                    Console.WriteLine("{\"typed\":0,\"failed\":0,\"switched\":false,\"skipped\":\"\",\"target\":\"\",\"error\":\""
+                        + Esc("Finestra " + wanted + " non trovata: apri il programma e riprova.") + "\"}");
+                    return 3;
+                }
                 string title = WindowFocus.ForegroundTitle();
                 string skipped;
                 int failed;
