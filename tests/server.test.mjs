@@ -338,6 +338,12 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
     assert.equal(schermoReceived[1].text, '8055136822059**Vspe**\n899989657');
   });
 
+  it('rileva CRI Magazzino acceso per il pallino della pagina', async () => {
+    const st = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(st.data.magazzino.detected, true);
+    assert.equal(st.data.magazzino.name, 'Magazzino Test');
+  });
+
   it('senza foto la sincronizzazione non chiama Magazzino', async () => {
     await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     received.length = 0;

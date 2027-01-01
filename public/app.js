@@ -94,15 +94,25 @@
     const hidText = hc.active
       ? `Cattura HID globale attiva (${hc.captured || 0} codici catturati)`
       : 'Cattura HID globale non attiva';
-    const modeText = state.mode === 'realtime' ? 'Tempo reale (invio immediato al PC)' : 'Memorizzazione (invio con Invia al PC)';
-    listen.textContent = `Modalità: ${modeText} · Pistola TCP: ${state.scannerPort || 'non attivo'} · ${hidText}`;
+    const modeText = state.mode === 'realtime' ? 'Tempo reale (invio immediato al PC)' : 'Memorizzazione';
+    const mz = state.magazzino || {};
+    const mzText = mz.detected ? `CRI Magazzino rilevato${mz.name ? ` (${mz.name})` : ''}` : 'CRI Magazzino non rilevato';
+    listen.textContent = `Modalità: ${modeText} · Pistola TCP: ${state.scannerPort || 'non attivo'} · ${hidText} · ${mzText}`;
     $('serverListen').innerHTML = '';
     $('serverListen').appendChild(listen);
   }
 
   function renderHeader() {
     if (!state) return;
-    $('ledDot').classList.remove('off');
+    const mz = state.magazzino || {};
+    const led = $('ledDot');
+    if (mz.detected) {
+      led.classList.remove('warn');
+      led.title = `CRI Magazzino rilevato${mz.name ? `: ${mz.name}` : ''}`;
+    } else {
+      led.classList.add('warn');
+      led.title = 'CRI Magazzino non rilevato';
+    }
     $('batteryPill').textContent = `${state.battery ?? 100}%`;
     const n = state.records.length;
     if (state.mode === 'realtime') {
@@ -537,10 +547,9 @@
     }
     es = new EventSource('/api/events');
     es.addEventListener('state', (ev) => {
-      try { setState(JSON.parse(ev.data)); $('ledDot').classList.remove('off'); } catch { /* ignore */ }
+      try { setState(JSON.parse(ev.data)); } catch { /* ignore */ }
     });
-    es.onopen = () => { $('ledDot').classList.remove('off'); };
-    es.onerror = () => { $('ledDot').classList.add('off'); };
+    es.onerror = () => { $('ledDot').classList.add('warn'); };
   }
 
   async function init() {

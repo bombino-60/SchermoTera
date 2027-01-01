@@ -39,7 +39,10 @@ body {
   background: radial-gradient(circle at 35% 30%, #7db0ff 0%, #2f6fe0 55%, #163266 100%);
   box-shadow: 0 0 0 3px rgba(59,130,246,.14);
 }
-.led-dot.off { background: #334155; box-shadow: none; }
+.led-dot.warn, .led-dot.off {
+  background: radial-gradient(circle at 35% 30%, #fef08a 0%, #f5b841 55%, #a16207 100%);
+  box-shadow: 0 0 0 3px rgba(245, 184, 65, .18);
+}
 .battery-pill {
   flex: none; font-size: 12px; font-weight: 700; color: var(--text);
   background: var(--panel-2); border-radius: 9px; padding: 5px 8px;

@@ -116,6 +116,8 @@ export function createSchermoTeraApp(options = {}) {
   let actualScannerPort = null;
   let helperStatus = { active: false };
   let hidChild = null;
+  let magazzinoStatus = { detected: false, name: '', host: '', port: 0, checkedAt: 0 };
+  let magazzinoTimer = null;
   let log = options.log || ((...a) => console.log(...a));
   const typerExe = options.typeExe || process.env.SCHERMOTERA_TYPE_EXE || path.join(__dirname, 'dist', 'SchermoTera-Type.exe');
 
@@ -147,6 +149,7 @@ export function createSchermoTeraApp(options = {}) {
       ...helperStatus,
       active: Boolean(lastSeen && Date.now() - lastSeen < 10000),
     };
+    snap.magazzino = { ...magazzinoStatus };
     return snap;
   }
 
@@ -311,6 +314,20 @@ export function createSchermoTeraApp(options = {}) {
       }
     }
     return null;
+  }
+
+  async function refreshMagazzinoStatus() {
+    let srv = null;
+    try { srv = await findMagazzinoServer(); } catch { srv = null; }
+    const next = srv
+      ? { detected: true, name: srv.name || srv.host, host: srv.host, port: srv.port, checkedAt: Date.now() }
+      : { detected: false, name: '', host: '', port: 0, checkedAt: Date.now() };
+    const changed = next.detected !== magazzinoStatus.detected
+      || next.name !== magazzinoStatus.name
+      || next.port !== magazzinoStatus.port;
+    magazzinoStatus = next;
+    if (changed) broadcast();
+    return next;
   }
 
   async function postMagazzinoJson(srv, apiPath, payload, timeoutMs = 45000) {
@@ -896,6 +913,15 @@ export function createSchermoTeraApp(options = {}) {
     });
     actualHttpPort = httpServer.address().port;
 
+    // Rilevamento CRI Magazzino acceso (pallino blu/giallo nella pagina).
+    try { await refreshMagazzinoStatus(); } catch { /* ignore */ }
+    const magPoll = Number(process.env.SCHERMOTERA_MAGAZZINO_POLL_MS);
+    const magPollMs = Number.isFinite(magPoll) && magPoll >= 1000 ? Math.round(magPoll) : 4000;
+    if (options.magazzinoPort !== 0) {
+      magazzinoTimer = setInterval(() => { void refreshMagazzinoStatus(); }, magPollMs);
+      if (typeof magazzinoTimer.unref === 'function') magazzinoTimer.unref();
+    }
+
     // Ascolto pistola: stesso protocollo JSON di TeraD5100-Ricevitore.exe (TCP 51700).
     const scannerPort = options.scannerPort === undefined ? DEFAULT_SCANNER_PORT : options.scannerPort;
     if (scannerPort > 0) {
@@ -997,6 +1023,10 @@ export function createSchermoTeraApp(options = {}) {
   }
 
   async function close() {
+    if (magazzinoTimer) {
+      try { clearInterval(magazzinoTimer); } catch { /* ignore */ }
+      magazzinoTimer = null;
+    }
     if (hidChild) {
       try { hidChild.kill(); } catch { /* ignore */ }
       hidChild = null;
