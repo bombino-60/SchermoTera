@@ -1181,7 +1181,17 @@ async function main() {
   const httpPort = argPort('--port', Number(process.env.SCHERMOTERA_PORT) || DEFAULT_HTTP_PORT);
   const scannerPort = argPort('--scanner-port', process.env.SCHERMOTERA_SCANNER_PORT === '0' ? 0 : (Number(process.env.SCHERMOTERA_SCANNER_PORT) || DEFAULT_SCANNER_PORT));
   const app = createSchermoTeraApp({ httpPort, scannerPort });
-  const { httpPort: hp, scannerPort: sp } = await app.listen();
+  let ports;
+  try {
+    ports = await app.listen();
+  } catch (err) {
+    if (err && err.code === 'EADDRINUSE') {
+      console.error(`[ERRORE] La porta ${httpPort} e' gia' in uso. Chiudi l'altra istanza di SchermoTera oppure usa --port <numero> (es. --port 51801).`);
+      process.exit(2);
+    }
+    throw err;
+  }
+  const { httpPort: hp, scannerPort: sp } = ports;
   const addrs = localAddresses();
   console.log('');
   console.log('SchermoTera avviato.');

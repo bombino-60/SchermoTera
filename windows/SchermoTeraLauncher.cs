@@ -8,6 +8,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -17,6 +19,87 @@ namespace SchermoTeraLauncher
 {
     internal static class Program
     {
+        private static bool PortInUse(int port)
+        {
+            try
+            {
+                using (TcpClient c = new TcpClient())
+                {
+                    IAsyncResult ar = c.BeginConnect("127.0.0.1", port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(250)) return false;
+                    c.EndConnect(ar);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+
+        private static bool IsSchermoTeraRunning(int port)
+        {
+            HttpWebRequest req = null;
+            try
+            {
+                req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/state");
+                req.Method = "GET";
+                req.Timeout = 900;
+                req.ReadWriteTimeout = 900;
+                req.Proxy = null;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    if (resp.StatusCode != HttpStatusCode.OK) return false;
+                    using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        string text = sr.ReadToEnd();
+                        return text.IndexOf("\"version\"", StringComparison.Ordinal) >= 0
+                            && text.IndexOf("\"records\"", StringComparison.Ordinal) >= 0
+                            && text.IndexOf("\"httpPort\"", StringComparison.Ordinal) >= 0;
+                    }
+                }
+            }
+            catch
+            {
+                try { if (req != null) req.Abort(); } catch { }
+                return false;
+            }
+        }
+
+        private static int DesiredPort(string[] args)
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--port" && i + 1 < args.Length)
+                {
+                    int p;
+                    if (int.TryParse(args[i + 1], out p) && p > 0 && p < 65536) return p;
+                }
+            }
+            string env = Environment.GetEnvironmentVariable("SCHERMOTERA_PORT");
+            int ep;
+            if (!string.IsNullOrEmpty(env) && int.TryParse(env, out ep) && ep > 0 && ep < 65536) return ep;
+            return 51800;
+        }
+
+        private static bool PortExplicit(string[] args)
+        {
+            for (int i = 0; i < args.Length; i++) if (args[i] == "--port") return true;
+            string env = Environment.GetEnvironmentVariable("SCHERMOTERA_PORT");
+            int ep;
+            return !string.IsNullOrEmpty(env) && int.TryParse(env, out ep) && ep > 0;
+        }
+
+        private static int ShowAlreadyRunning(int port)
+        {
+            Console.WriteLine();
+            Console.WriteLine("SchermoTera e' gia' in esecuzione sulla porta " + port + ".");
+            Console.WriteLine("Pagina web locale: http://localhost:" + port + "/");
+            Console.WriteLine("(Usa gli indirizzi del telefono mostrati nella finestra di SchermoTera gia' aperta.)");
+            Console.WriteLine("Chiudi la finestra di SchermoTera gia' aperta se vuoi riavviarlo con questo file.");
+            Console.WriteLine();
+            Console.WriteLine("Premi Invio per chiudere...");
+            try { Console.ReadLine(); } catch { }
+            return 0;
+        }
+
         private static string GetHomeDir()
         {
             string env = Environment.GetEnvironmentVariable("SCHERMOTERA_HOME");
@@ -129,8 +212,36 @@ namespace SchermoTeraLauncher
                     if (string.IsNullOrEmpty(dataDir)) dataDir = Path.Combine(home, "data");
                     Directory.CreateDirectory(dataDir);
 
+                    int desiredPort = DesiredPort(args);
+                    bool explicitPort = PortExplicit(args);
+                    int chosenPort = desiredPort;
                     StringBuilder argLine = new StringBuilder();
                     argLine.Append(QuoteArg(serverMjs));
+                    if (!explicitPort)
+                    {
+                        // Se la porta predefinita e' gia' usata da SchermoTera, avvisa senza avviare
+                        // un secondo server (conflitto dati/helper HID). Se e' usata da un altro
+                        // programma, sceglie automaticamente la prima porta libera vicina.
+                        for (int p = desiredPort; p <= desiredPort + 20; p++)
+                        {
+                            if (!PortInUse(p))
+                            {
+                                chosenPort = p;
+                                break;
+                            }
+                            if (IsSchermoTeraRunning(p)) return ShowAlreadyRunning(p);
+                            chosenPort = p + 1;
+                        }
+                        if (chosenPort != desiredPort)
+                        {
+                            argLine.Append(" --port ");
+                            argLine.Append(chosenPort);
+                        }
+                    }
+                    else if (PortInUse(desiredPort) && IsSchermoTeraRunning(desiredPort))
+                    {
+                        return ShowAlreadyRunning(desiredPort);
+                    }
                     for (int i = 0; i < args.Length; i++)
                     {
                         argLine.Append(' ');
