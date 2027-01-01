@@ -149,7 +149,6 @@
         ? 'CRI Magazzino bloccato o in login: sbloccalo per inviare'
         : 'CRI Magazzino non rilevato';
     }
-    $('batteryPill').textContent = `${state.battery ?? 100}%`;
     const n = state.records.length;
     if (state.mode === 'realtime') {
       $('hintLine').textContent = 'Tempo reale · ogni codice viene inviato subito al PC (pagina Magazzino aperta)';

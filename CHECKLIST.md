@@ -3,7 +3,8 @@
 Usa questa lista per controllare che l'applicazione faccia tutto quello che deve.
 Spunta `[x]` man mano.
 
-## 1. Layout e colori dei pulsanti
+## 1. Intestazione e layout
+- [ ] L'intestazione è semplificata: menu ☰ a sinistra, logo **TeraD5100 Display** (Tera e Display arancioni, D5100 bianco) e luce di stato a destra; niente sottotitolo, freccetta o batteria.
 - [ ] Sopra ci sono **due pulsanti piccoli affiancati**: **Inventario** e **Cancella**.
 - [ ] Sotto c'è **un pulsante largo quanto i due**: **Scarica pistola**.
 - [ ] **Inventario** è **blu**.
@@ -12,9 +13,9 @@ Spunta `[x]` man mano.
 - [ ] I pulsanti hanno aspetto realistico (gradiente, ombra, effetto premuto).
 
 ## 1a. Logo che nasconde/mostra i comandi
-- [ ] Toccando il logo **TeraD5100e** in alto si nasconde il blocco con i 3 pulsanti e i due testi di stato (MEMORIA/HID).
+- [ ] Toccando il logo **TeraD5100 Display** in alto si nasconde il blocco con i 3 pulsanti e i due testi di stato (MEMORIA/HID).
 - [ ] I riquadri sottostanti (inserimento manuale, MEMORIA, CRONOLOGIA) scorrono in su liberando spazio alle righe codice.
-- [ ] Toccando di nuovo il logo il blocco ricompare; la freccetta accanto al logo ruota.
+- [ ] Toccando di nuovo il logo il blocco ricompare.
 - [ ] Lo stato nascosto/visibile viene ricordato anche ricaricando la pagina.
 - [ ] La scelta funziona anche con tastiera (il logo è un pulsante focalizzabile, Invio/Spazio).
 

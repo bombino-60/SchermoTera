@@ -97,7 +97,9 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     const res = await fetch(`${base}/`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.match(html, /TeraD5100e|Tera<\/span>/);
+    assert.match(html, /Tera<\/span>.*D5100<\/span>.*brand-display">Display<\/span>/);
+    assert.doesNotMatch(html, /id="batteryPill"/);
+    assert.doesNotMatch(html, /brand-sub|brand-caret/);
     assert.match(html, /MEMORIA/);
     assert.match(html, /manualInput/);
     assert.match(html, /autofocus/);

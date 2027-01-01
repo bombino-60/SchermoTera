@@ -44,15 +44,15 @@ body {
 }
 .brand-wrap:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 8px; }
 .brand-wrap:active .brand { opacity: .82; }
-.brand { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
-.brand-caret {
-  display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 700;
-  color: var(--muted); vertical-align: 2px; transition: transform .15s ease;
+.brand {
+  font-size: clamp(20px, 6.3vw, 27px);
+  font-weight: 800; letter-spacing: -0.02em; white-space: nowrap;
+  display: flex; align-items: baseline;
 }
-.brand-wrap[aria-expanded="false"] .brand-caret { transform: rotate(-90deg); }
+.brand-wrap[aria-expanded="false"] .brand { opacity: .78; }
 .brand-terra { color: var(--orange); }
 .brand-rest { color: var(--text); }
-.brand-sub { font-size: 10.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-display { color: var(--orange); font-weight: 700; margin-left: 8px; }
 .led-dot {
   width: 32px; height: 32px; flex: none; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #86efac 0%, #22c55e 55%, #166534 100%);
@@ -361,8 +361,7 @@ body.menu-open { overflow: hidden; }
   .app { max-width: 720px; padding: max(22px, env(safe-area-inset-top)) 24px calc(34px + env(safe-area-inset-bottom)); }
   .topbar { gap: 12px; padding: 6px 0 16px; }
   .icon-btn { font-size: 30px; padding-right: 10px; }
-  .brand { font-size: 30px; }
-  .brand-sub { font-size: 12px; margin-top: 2px; }
+  .brand { font-size: 29px; }
   .led-dot { width: 36px; height: 36px; }
   .battery-pill { font-size: 13px; padding: 6px 10px; border-radius: 10px; }
   .content { gap: 14px; }
