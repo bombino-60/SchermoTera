@@ -1,0 +1,490 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let historyOpen = false;
+  let activeRecordId = null;
+  let toastTimer = null;
+  let es = null;
+
+  const FORMAT_LABELS = {
+    MANUAL: 'Inserimento manuale',
+    CODE_128: 'Code128',
+    CODE_39: 'Code39',
+    EAN_13: 'EAN-13',
+    EAN_8: 'EAN-8',
+    UPC_A: 'UPC-A',
+    QR_CODE: 'QR Code',
+    DATA_MATRIX: 'Data Matrix',
+    PDF_417: 'PDF417',
+    AZTEC: 'Aztec',
+  };
+
+  function formatLabel(f) {
+    return FORMAT_LABELS[String(f || '').toUpperCase()] || String(f || 'Manuale');
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function fmtDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!m) return '';
+    return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+
+  function fmtTime(ts, withDate = true) {
+    const d = new Date(Number(ts) || Date.now());
+    if (Number.isNaN(d.getTime())) return '';
+    const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    return withDate ? `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${time}` : time;
+  }
+
+  function showToast(msg, ms = 2600) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
+  }
+
+  async function api(url, options = {}) {
+    const res = await fetch(url, {
+      cache: 'no-store',
+      headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
+      ...options,
+    });
+    let json = null;
+    try { json = await res.json(); } catch { /* ignore */ }
+    if (!res.ok || (json && json.ok === false)) {
+      const msg = (json && json.message) || `Errore HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    return json;
+  }
+
+  function setState(next) {
+    if (!next) return;
+    state = next;
+    renderHeader();
+    renderMemory();
+    renderHistory();
+    renderMenu();
+  }
+
+  function renderMenu() {
+    if (!state) return;
+    $('verLabel').textContent = `v${state.version || ''}`;
+    const addrs = Array.isArray(state.addresses) ? state.addresses : [];
+    const urls = addrs.map((a) => `http://${a.address}:${state.httpPort}/`);
+    $('serverUrls').innerHTML = '';
+    if (urls.length === 0) {
+      $('serverUrls').textContent = `http://localhost:${state.httpPort}/`;
+    } else {
+      const label = document.createElement('div');
+      label.textContent = 'Pagina sul cellulare:';
+      $('serverUrls').appendChild(label);
+      for (const u of urls) {
+        const a = document.createElement('a');
+        a.href = u; a.textContent = u; a.target = '_blank'; a.rel = 'noreferrer';
+        a.style.color = '#60a5fa'; a.style.display = 'block';
+        $('serverUrls').appendChild(a);
+      }
+    }
+    const listen = document.createElement('div');
+    listen.textContent = `Pistola TCP: ${state.scannerPort || 'non attivo'} · Pagina HID PC: http://localhost:${state.httpPort}/hid`;
+    $('serverListen').innerHTML = '';
+    $('serverListen').appendChild(listen);
+  }
+
+  function renderHeader() {
+    if (!state) return;
+    $('ledDot').classList.remove('off');
+    $('batteryPill').textContent = `${state.battery ?? 100}%`;
+    const n = state.records.length;
+    $('hintLine').textContent = n > 0
+      ? `${n} ${n === 1 ? 'codice' : 'codici'} in memoria · in ascolto dalla pistola`
+      : 'In attesa di codici dalla pistola…';
+  }
+
+  function renderMemory() {
+    if (!state) return;
+    const records = state.records || [];
+    $('memCount').textContent = `${records.length} / 4096`;
+    const list = $('memList');
+    list.innerHTML = '';
+    $('memEmpty').classList.toggle('hidden', records.length > 0);
+    for (let i = records.length - 1; i >= 0; i--) {
+      const r = records[i];
+      const row = document.createElement('div');
+      row.className = 'mem-row';
+      row.dataset.id = String(r.id);
+
+      const qty = document.createElement('div');
+      qty.className = 'mem-qty mono';
+      qty.textContent = String(r.quantity ?? 1);
+      row.appendChild(qty);
+
+      const main = document.createElement('div');
+      main.className = 'mem-main';
+      const code = document.createElement('div');
+      code.className = 'mem-code mono';
+      code.textContent = r.raw || r.code || '';
+      main.appendChild(code);
+      if (r.description) {
+        const desc = document.createElement('div');
+        desc.className = 'mem-desc';
+        desc.textContent = r.description;
+        main.appendChild(desc);
+      }
+      const sub = document.createElement('div');
+      sub.className = 'mem-sub';
+      const extras = [];
+      if (r.lotCode) extras.push(`L ${r.lotCode}`);
+      if (r.expiryDate) extras.push(`scad. ${fmtDate(r.expiryDate)}`);
+      if (r.hasPhoto) extras.push('foto');
+      sub.textContent = `${fmtTime(r.time)} · ${formatLabel(r.format)}${extras.length ? ' · ' + extras.join(' · ') : ''}`;
+      main.appendChild(sub);
+      row.appendChild(main);
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'mem-del';
+      del.setAttribute('aria-label', `Rimuovi codice ${r.raw}`);
+      del.textContent = '✕';
+      del.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        try {
+          const res = await api(`/api/records/${r.id}`, { method: 'DELETE' });
+          setState(res.state);
+          showToast('Codice rimosso.');
+        } catch (err) {
+          showToast(err.message || 'Rimozione non riuscita.');
+        }
+      });
+      row.appendChild(del);
+
+      row.addEventListener('click', () => openDetail(r));
+      list.appendChild(row);
+    }
+  }
+
+  function renderHistory() {
+    if (!state) return;
+    const hist = state.history || [];
+    $('historyCount').textContent = `(${hist.length})`;
+    $('historyChevron').textContent = historyOpen ? '▾' : '▸';
+    const body = $('historyBody');
+    body.classList.toggle('hidden', !historyOpen);
+    if (!historyOpen) return;
+    body.innerHTML = '';
+    if (hist.length === 0) {
+      const e = document.createElement('div');
+      e.className = 'empty-text';
+      e.textContent = 'Nessuna lettura registrata.';
+      body.appendChild(e);
+      return;
+    }
+    for (const h of hist) {
+      const row = document.createElement('div');
+      row.className = 'hist-row';
+      const top = document.createElement('div');
+      top.className = 'hist-top';
+      const dot = document.createElement('span');
+      dot.className = `hist-status ${h.status || 'ok'}`;
+      top.appendChild(dot);
+      const time = document.createElement('span');
+      time.className = 'hist-time';
+      time.textContent = fmtTime(h.time, false);
+      top.appendChild(time);
+      const label = document.createElement('span');
+      label.className = 'hist-label';
+      label.textContent = h.label || '';
+      top.appendChild(label);
+      row.appendChild(top);
+      if (h.raw) {
+        const raw = document.createElement('div');
+        raw.className = 'hist-raw mono';
+        raw.textContent = h.raw;
+        row.appendChild(raw);
+      }
+      if (h.wire) {
+        const wire = document.createElement('div');
+        wire.className = 'hist-wire mono';
+        const text = String(h.wire);
+        wire.textContent = text.length > 300 ? `${text.slice(0, 297)}…` : text;
+        row.appendChild(wire);
+      }
+      if (h.message) {
+        const msg = document.createElement('div');
+        msg.className = 'hist-msg';
+        msg.textContent = h.message;
+        row.appendChild(msg);
+      }
+      body.appendChild(row);
+    }
+  }
+
+  function updatePhotoUi(hasPhoto, id) {
+    const area = $('photoArea');
+    const box = $('photoPreviewBox');
+    const btn = $('photoTakeBtn');
+    const img = $('photoImg');
+    if (hasPhoto) {
+      img.src = `/api/photo/${id}?v=${Date.now()}`;
+      box.classList.remove('hidden');
+      btn.classList.add('hidden');
+    } else {
+      img.removeAttribute('src');
+      box.classList.add('hidden');
+      btn.classList.remove('hidden');
+    }
+  }
+
+  function openDetail(record) {
+    activeRecordId = record.id;
+    const records = state?.records || [];
+    const idx = records.findIndex((r) => r.id === record.id);
+    const pos = idx >= 0 ? records.length - idx : 1;
+    $('detailTitle').textContent = `Dettaglio codice · MEMORIA ${pad2(pos)}`;
+    $('detailRaw').textContent = record.raw || record.code || '-';
+    $('detailCode').textContent = record.code || record.raw || '-';
+    $('detailLot').value = record.lotCode || '';
+    $('detailProduction').value = record.productionDate || '';
+    $('detailExpiry').value = record.expiryDate || '';
+    $('detailQty').value = String(record.quantity ?? 1);
+    $('detailQtyHint').textContent = record.isGs1 ? 'AI 37 · default 1' : '1-999 · inviato al PC ripetuto';
+    $('detailDescription').value = record.description || '';
+    updatePhotoUi(Boolean(record.hasPhoto), record.id);
+    $('detailOverlay').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeDetail() {
+    activeRecordId = null;
+    $('detailOverlay').classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  function currentDetailRecord() {
+    return (state?.records || []).find((r) => r.id === activeRecordId) || null;
+  }
+
+  async function saveDetail() {
+    if (!activeRecordId) return;
+    const qty = Number($('detailQty').value);
+    if (!Number.isFinite(qty) || qty < 1) {
+      showToast('Quantità non valida.');
+      $('detailQty').focus();
+      return;
+    }
+    const patch = {
+      quantity: qty,
+      description: $('detailDescription').value,
+      lotCode: $('detailLot').value,
+      productionDate: $('detailProduction').value,
+      expiryDate: $('detailExpiry').value,
+    };
+    const btn = $('detailSaveBtn');
+    btn.disabled = true;
+    try {
+      const res = await api(`/api/records/${activeRecordId}`, {
+        method: 'POST',
+        body: JSON.stringify(patch),
+      });
+      setState(res.state);
+      closeDetail();
+      showToast('Articolo salvato.');
+    } catch (err) {
+      showToast(err.message || 'Salvataggio non riuscito.');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function resizeImageToJpeg(file, maxSide = 1280, quality = 0.85) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          URL.revokeObjectURL(url);
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          const max = Math.max(w, h);
+          if (max > maxSide) {
+            const s = maxSide / max;
+            w = Math.max(1, Math.round(w * s));
+            h = Math.max(1, Math.round(h * s));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Impossibile leggere la foto.'));
+      };
+      img.src = url;
+    });
+  }
+
+  async function uploadPhotoFile(file) {
+    if (!activeRecordId || !file) return;
+    const id = activeRecordId;
+    const status = $('photoStatus');
+    status.textContent = 'Invio foto…';
+    try {
+      const dataUrl = await resizeImageToJpeg(file);
+      const res = await api(`/api/records/${id}/photo`, {
+        method: 'POST',
+        body: JSON.stringify({ dataUrl }),
+      });
+      setState(res.state);
+      if (activeRecordId === id) updatePhotoUi(true, id);
+      status.textContent = 'Foto salvata.';
+      showToast('Foto salvata.');
+    } catch (err) {
+      status.textContent = err.message || 'Invio foto non riuscito.';
+      showToast(err.message || 'Invio foto non riuscito.');
+    }
+  }
+
+  async function removePhoto() {
+    if (!activeRecordId) return;
+    const id = activeRecordId;
+    try {
+      const res = await api(`/api/records/${id}/photo`, { method: 'DELETE' });
+      setState(res.state);
+      if (activeRecordId === id) updatePhotoUi(false, id);
+      $('photoStatus').textContent = 'Foto rimossa.';
+      showToast('Foto rimossa.');
+    } catch (err) {
+      showToast(err.message || 'Rimozione foto non riuscita.');
+    }
+  }
+
+  async function submitManual(ev) {
+    ev.preventDefault();
+    const input = $('manualInput');
+    const code = input.value.trim();
+    if (!code) return;
+    const btn = $('manualSend');
+    btn.disabled = true;
+    try {
+      const res = await api('/api/scan', { method: 'POST', body: JSON.stringify({ code }) });
+      setState(res.state);
+      input.value = '';
+      const out = res.data || {};
+      if (out.uploadLines) {
+        showToast(out.fileName ? `Lista inviata al PC: ${out.fileName}` : (out.message || 'Lista inviata al PC.'));
+      } else if (out.kind === 'data' && out.record) {
+        showToast(`Codice acquisito: ${out.record.code}`);
+      } else {
+        showToast(out.message || 'Comando eseguito.');
+      }
+      input.focus();
+    } catch (err) {
+      showToast(err.message || 'Invio non riuscito.');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function uploadToPc() {
+    const btn = $('uploadBtn');
+    btn.disabled = true;
+    try {
+      const res = await api('/api/upload', { method: 'POST', body: '{}' });
+      setState(res.state);
+      const out = res.data || {};
+      showToast(out.fileName ? `Lista inviata al PC (${out.fileName}).` : (out.message || 'Lista inviata al PC.'));
+    } catch (err) {
+      showToast(err.message || 'Invio al PC non riuscito.');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function clearMemory() {
+    if (state && state.records.length > 0) {
+      if (!window.confirm('Cancellare tutta la memoria e le foto?')) return;
+    }
+    const btn = $('clearBtn');
+    btn.disabled = true;
+    try {
+      const res = await api('/api/memory/clear', { method: 'POST', body: '{}' });
+      setState(res.state);
+      showToast('Memoria cancellata.');
+    } catch (err) {
+      showToast(err.message || 'Cancellazione non riuscita.');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function bindEvents() {
+    $('manualForm').addEventListener('submit', submitManual);
+    $('uploadBtn').addEventListener('click', uploadToPc);
+    $('clearBtn').addEventListener('click', clearMemory);
+    $('historyHead').addEventListener('click', () => {
+      historyOpen = !historyOpen;
+      renderHistory();
+    });
+    $('menuBtn').addEventListener('click', () => {
+      $('menuPanel').classList.toggle('hidden');
+    });
+    $('menuClose').addEventListener('click', () => $('menuPanel').classList.add('hidden'));
+    $('detailCloseBtn').addEventListener('click', closeDetail);
+    $('detailSaveBtn').addEventListener('click', saveDetail);
+    $('detailOverlay').addEventListener('click', (ev) => {
+      if (ev.target === $('detailOverlay')) closeDetail();
+    });
+    $('photoTakeBtn').addEventListener('click', () => $('photoInput').click());
+    $('photoInput').addEventListener('change', async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (file) await uploadPhotoFile(file);
+    });
+    $('photoRemoveBtn').addEventListener('click', removePhoto);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        if (!$('detailOverlay').classList.contains('hidden')) closeDetail();
+        else $('menuPanel').classList.add('hidden');
+      }
+    });
+  }
+
+  function connectEvents() {
+    if (es) { try { es.close(); } catch { /* ignore */ } }
+    if (typeof EventSource === 'undefined') {
+      setInterval(async () => {
+        try { const res = await api('/api/state'); setState(res.data); } catch { /* ignore */ }
+      }, 2000);
+      return;
+    }
+    es = new EventSource('/api/events');
+    es.addEventListener('state', (ev) => {
+      try { setState(JSON.parse(ev.data)); $('ledDot').classList.remove('off'); } catch { /* ignore */ }
+    });
+    es.onopen = () => { $('ledDot').classList.remove('off'); };
+    es.onerror = () => { $('ledDot').classList.add('off'); };
+  }
+
+  async function init() {
+    bindEvents();
+    try {
+      const res = await api('/api/state');
+      setState(res.data);
+    } catch {
+      showToast('Server SchermoTera non raggiungibile.');
+    }
+    connectEvents();
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();

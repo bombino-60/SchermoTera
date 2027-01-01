@@ -1,0 +1,190 @@
+import { after, before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import net from 'node:net';
+import path from 'node:path';
+import { createSchermoTeraApp } from '../server.mjs';
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const port = s.address().port;
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+async function scan(base, code) {
+  const res = await fetch(`${base}/api/scan`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+  return { res, json: await res.json() };
+}
+
+function tinyJpegDataUrl() {
+  const bytes = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
+    Buffer.alloc(64, 0x20),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+  return `data:image/jpeg;base64,${bytes.toString('base64')}`;
+}
+
+function tcpClient(port) {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect({ host: '127.0.0.1', port });
+    let buf = '';
+    const queue = [];
+    const waiters = [];
+    sock.on('data', (d) => {
+      buf += d.toString('utf8');
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (!line) continue;
+        let obj;
+        try { obj = JSON.parse(line); } catch { continue; }
+        if (waiters.length) waiters.shift()(obj); else queue.push(obj);
+      }
+    });
+    sock.once('error', reject);
+    sock.on('connect', () => resolve({
+      send(obj) { sock.write(JSON.stringify(obj) + '\n'); },
+      next(timeoutMs = 3000) {
+        return new Promise((res, rej) => {
+          if (queue.length) return res(queue.shift());
+          const t = setTimeout(() => rej(new Error('timeout TCP')), timeoutMs);
+          waiters.push((o) => { clearTimeout(t); res(o); });
+        });
+      },
+      close() { try { sock.end(); sock.destroy(); } catch { /* ignore */ } },
+    }));
+  });
+}
+
+describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pistola', () => {
+  let dataDir;
+  let scannerPort;
+  let app;
+  let base;
+
+  before(async () => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'schermotera-test-'));
+    scannerPort = await freePort();
+    app = createSchermoTeraApp({ dataDir, httpPort: 0, scannerPort, discoveryPort: 0, log: () => {} });
+    const ports = await app.listen();
+    base = `http://127.0.0.1:${ports.httpPort}`;
+  });
+
+  after(async () => {
+    if (app) await app.close();
+    try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  });
+
+  it('serve la pagina web verticale con MEMORIA e modulo codice manuale, senza mirino/GRILLETTO', async () => {
+    const res = await fetch(`${base}/`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.match(html, /TeraD5100e|Tera<\/span>/);
+    assert.match(html, /MEMORIA/);
+    assert.match(html, /manualInput/);
+    assert.doesNotMatch(html, /GRILLETTO/);
+    assert.doesNotMatch(html, /previewSurface/);
+    const hid = await fetch(`${base}/hid`);
+    assert.equal(hid.status, 200);
+    assert.match(await hid.text(), /Cattura HID/);
+  });
+
+  it('invio manuale codice, modifica campi, foto, invio al PC e cancella memoria', async () => {
+    const r1 = await scan(base, '8055136822059**Vspe**');
+    assert.equal(r1.res.status, 200);
+    assert.equal(r1.json.data.kind, 'data');
+    const id = r1.json.data.record.id;
+    assert.equal(r1.json.state.records.length, 1);
+    assert.equal(r1.json.state.records[0].description, 'Vspe');
+
+    const upd = await fetch(`${base}/api/records/${id}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quantity: 10, description: 'Vspe', lotCode: '402004286', productionDate: '2024-01-28', expiryDate: '2029-01-01' }),
+    });
+    assert.equal(upd.status, 200);
+    const updJson = await upd.json();
+    assert.equal(updJson.data.quantity, 10);
+    assert.equal(updJson.data.lotCode, '402004286');
+    assert.equal(updJson.data.productionDate, '2024-01-28');
+    assert.equal(updJson.data.expiryDate, '2029-01-01');
+
+    const photo = await fetch(`${base}/api/records/${id}/photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl: tinyJpegDataUrl() }),
+    });
+    assert.equal(photo.status, 200);
+    const st1 = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(st1.data.records[0].hasPhoto, true);
+    const img = await fetch(`${base}/api/photo/${id}`);
+    assert.equal(img.status, 200);
+    assert.equal(img.headers.get('content-type'), 'image/jpeg');
+    assert.ok((await img.arrayBuffer()).byteLength > 32);
+
+    const up = await fetch(`${base}/api/upload`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const upJson = await up.json();
+    assert.equal(upJson.data.kind, 'upload');
+    assert.match(upJson.data.fileName, /^tera-list-\d{8}-\d{6}\.txt$/);
+    assert.equal(fs.existsSync(path.join(dataDir, 'outbox', upJson.data.fileName)), true);
+    const outText = fs.readFileSync(path.join(dataDir, 'outbox', upJson.data.fileName), 'utf8');
+    assert.match(outText, /8055136822059\{L:402004286\|P:240128\|S:290101\}\*\*Vspe\*\*/);
+
+    const clear = await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const clearJson = await clear.json();
+    assert.equal(clearJson.data.cleared, 1);
+    assert.equal(clearJson.state.records.length, 0);
+    assert.equal(fs.existsSync(path.join(dataDir, 'photos', `${id}.jpg`)), false);
+  });
+
+  it('ascolto TCP pistola: hello/welcome, scan/ack e codice in MEMORIA', async () => {
+    const cli = await tcpClient(scannerPort);
+    try {
+      cli.send({ v: 1, type: 'hello', role: 'scanner', model: 'Tera D5100' });
+      const welcome = await cli.next();
+      assert.equal(welcome.type, 'welcome');
+      assert.equal(welcome.port, scannerPort);
+      cli.send({ v: 1, type: 'scan', id: 't1', wire: '80725497**Test HID**\r\n', format: 'CODE_128' });
+      const ack = await cli.next();
+      assert.equal(ack.type, 'ack');
+      assert.equal(ack.id, 't1');
+      assert.equal(ack.ok, true);
+      cli.send({ v: 1, type: 'ping' });
+      const pong = await cli.next();
+      assert.equal(pong.type, 'pong');
+    } finally {
+      cli.close();
+    }
+    const st = await (await fetch(`${base}/api/state`)).json();
+    const rec = st.data.records.find((r) => r.raw === '80725497');
+    assert.ok(rec);
+    assert.equal(rec.description, 'Test HID');
+  });
+
+  it('persistenza stato su disco e ricarica', async () => {
+    await scan(base, '8055136822059{L:LOT9|S:301231}**Persist**');
+    await app.close();
+    app = createSchermoTeraApp({ dataDir, httpPort: 0, scannerPort: 0, discoveryPort: 0, log: () => {} });
+    const ports = await app.listen();
+    base = `http://127.0.0.1:${ports.httpPort}`;
+    const st = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(st.data.records.length >= 2, true);
+    const rec = st.data.records.find((r) => r.raw === '8055136822059' && r.lotCode === 'LOT9');
+    assert.ok(rec);
+    assert.equal(rec.description, 'Persist');
+    assert.equal(rec.lotCode, 'LOT9');
+    assert.equal(rec.expiryDate, '2030-12-31');
+  });
+});

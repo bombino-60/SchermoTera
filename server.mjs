@@ -1,0 +1,608 @@
+#!/usr/bin/env node
+/**
+ * SchermoTera - schermo web per pistola Tera D5100.
+ * Server locale senza dipendenze esterne: pagina web per cellulare, API, foto, SSE,
+ * ascolto TCP 51700 (protocollo TeraD5100-Ricevitore) e discovery UDP 51701.
+ */
+import http from 'node:http';
+import net from 'node:net';
+import dgram from 'node:dgram';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { TeraCore } from './lib/teraCore.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const DEFAULT_HTTP_PORT = 51800;
+const DEFAULT_SCANNER_PORT = 51700;
+const DEFAULT_DISCOVERY_PORT = 51701;
+const VERSION = '1.0.0';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+function localAddresses() {
+  const list = [];
+  for (const [name, addrs] of Object.entries(os.networkInterfaces())) {
+    for (const a of addrs || []) {
+      if (a.family === 'IPv4' && !a.internal) list.push({ name, address: a.address });
+    }
+  }
+  const wifi = list.filter((a) => /wi-?fi|wlan|wireless/i.test(a.name));
+  return [...wifi, ...list.filter((a) => !wifi.includes(a))];
+}
+
+function readJson(req, maxBytes = 8 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    req.on('data', (c) => {
+      if (done) return;
+      size += c.length;
+      if (size > maxBytes) {
+        done = true;
+        reject(Object.assign(new Error('Richiesta troppo grande.'), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (done) return;
+      const text = Buffer.concat(chunks).toString('utf8').trim();
+      if (!text) return resolve({});
+      try {
+        const obj = JSON.parse(text);
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('bad');
+        resolve(obj);
+      } catch {
+        reject(Object.assign(new Error('JSON non valido.'), { status: 400 }));
+      }
+    });
+    req.on('error', () => {
+      if (!done) reject(Object.assign(new Error('Richiesta interrotta.'), { status: 400 }));
+    });
+  });
+}
+
+function sendJson(res, status, body) {
+  if (res.writableEnded) return;
+  const payload = Buffer.from(JSON.stringify(body), 'utf8');
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': String(payload.length),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(payload);
+}
+
+function timestampForFile(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+export function createSchermoTeraApp(options = {}) {
+  const dataDir = path.resolve(options.dataDir || process.env.SCHERMOTERA_DATA_DIR || path.join(__dirname, 'data'));
+  const photosDir = path.join(dataDir, 'photos');
+  const outboxDir = path.join(dataDir, 'outbox');
+  const stateFile = path.join(dataDir, 'state.json');
+  fs.mkdirSync(photosDir, { recursive: true });
+  fs.mkdirSync(outboxDir, { recursive: true });
+
+  let saved = null;
+  try {
+    saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  } catch {
+    saved = null;
+  }
+  const core = new TeraCore(saved);
+  const sseClients = new Set();
+  let httpServer = null;
+  let tcpServer = null;
+  let udpSocket = null;
+  let actualHttpPort = null;
+  let actualScannerPort = null;
+  let log = options.log || ((...a) => console.log(...a));
+
+  function photoPath(id) {
+    return path.join(photosDir, `${Number(id)}.jpg`);
+  }
+
+  function saveState() {
+    try {
+      const tmp = `${stateFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(core.serialize(), null, 2), 'utf8');
+      fs.renameSync(tmp, stateFile);
+    } catch (err) {
+      log('[schermotera] salvataggio stato non riuscito:', err.message);
+    }
+  }
+
+  function statePayload() {
+    const snap = core.snapshot({
+      version: VERSION,
+      httpPort: actualHttpPort || options.httpPort || DEFAULT_HTTP_PORT,
+      scannerPort: actualScannerPort || options.scannerPort || DEFAULT_SCANNER_PORT,
+      addresses: localAddresses(),
+      serverTime: new Date().toISOString(),
+    });
+    snap.records = snap.records.map((r) => ({ ...r, hasPhoto: fs.existsSync(photoPath(r.id)) }));
+    return snap;
+  }
+
+  function broadcast() {
+    if (sseClients.size === 0) return;
+    const payload = `event: state\ndata: ${JSON.stringify(statePayload())}\n\n`;
+    for (const res of Array.from(sseClients)) {
+      try {
+        res.write(payload);
+      } catch {
+        sseClients.delete(res);
+      }
+    }
+  }
+
+  function deletePhoto(id) {
+    try { fs.rmSync(photoPath(id), { force: true }); } catch { /* ignore */ }
+  }
+
+  function deleteAllPhotos() {
+    try {
+      for (const f of fs.readdirSync(photosDir)) {
+        try { fs.rmSync(path.join(photosDir, f), { force: true }); } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+  }
+
+  function writeOutbox(lines) {
+    const fileName = `tera-list-${timestampForFile()}.txt`;
+    const filePath = path.join(outboxDir, fileName);
+    fs.writeFileSync(filePath, lines.join(''), 'utf8');
+    return { fileName, filePath };
+  }
+
+  function applyOutcome(outcome) {
+    if (!outcome) return outcome;
+    if (outcome.cleared) {
+      for (const r of outcome.cleared) deletePhoto(r.id);
+    }
+    if (outcome.uploadLines) {
+      const file = writeOutbox(outcome.uploadLines);
+      outcome.fileName = file.fileName;
+    }
+    saveState();
+    broadcast();
+    return outcome;
+  }
+
+  function processCode(text, opts = {}) {
+    const outcome = core.processInput(text, opts);
+    return applyOutcome(outcome);
+  }
+
+  function tcpLineHandler(msg) {
+    if (!msg || typeof msg !== 'object') return null;
+    const type = String(msg.type || '');
+    if (type === 'hello') {
+      return {
+        v: 1, type: 'welcome', receiver: 'TeraD5100-Ricevitore', host: os.hostname(),
+        hid: false, version: `SchermoTera ${VERSION}`, port: actualScannerPort || DEFAULT_SCANNER_PORT,
+      };
+    }
+    if (type === 'scan') {
+      const text = String(msg.wire ?? msg.raw ?? msg.command ?? '');
+      processCode(text, { format: String(msg.format || 'MANUAL') });
+      return { v: 1, type: 'ack', id: msg.id, ok: true, count: 1, typed: false, outcome: 'SchermoTera' };
+    }
+    if (type === 'batch') {
+      const items = Array.isArray(msg.items) ? msg.items : [];
+      for (const it of items) {
+        if (!it) continue;
+        processCode(String(it.wire ?? it.raw ?? ''), { format: String(it.format || 'MANUAL') });
+      }
+      return { v: 1, type: 'ack', id: msg.id, ok: true, count: items.length, typed: false, outcome: 'SchermoTera' };
+    }
+    if (type === 'ping') return { v: 1, type: 'pong' };
+    if (type === 'status') return { v: 1, type: 'pong' };
+    return null;
+  }
+
+  async function handleHttp(req, res) {
+    const method = (req.method || 'GET').toUpperCase();
+    let url;
+    try {
+      url = new URL(req.url || '/', 'http://localhost');
+    } catch {
+      sendJson(res, 400, { ok: false, message: 'URL non valido.' });
+      return;
+    }
+    const pathname = url.pathname;
+
+    if (method === 'GET' && pathname === '/api/state') {
+      sendJson(res, 200, { ok: true, data: statePayload() });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/events') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.write(`event: state\ndata: ${JSON.stringify(statePayload())}\n\n`);
+      sseClients.add(res);
+      const keep = setInterval(() => {
+        try { res.write(': ping\n\n'); } catch { /* ignore */ }
+      }, 25000);
+      req.on('close', () => {
+        clearInterval(keep);
+        sseClients.delete(res);
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/scan') {
+      try {
+        const body = await readJson(req, 64 * 1024);
+        const code = String(body.code ?? '').trim();
+        if (!code) {
+          sendJson(res, 400, { ok: false, message: 'Inserisci un codice.' });
+          return;
+        }
+        const outcome = processCode(code, { format: String(body.format || 'MANUAL') });
+        sendJson(res, 200, { ok: true, data: outcome, state: statePayload() });
+      } catch (err) {
+        sendJson(res, err.status || 500, { ok: false, message: err.message || 'Errore.' });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/upload') {
+      try {
+        const outcome = processCode('%%SpecCode16', { format: 'MANUAL' });
+        sendJson(res, 200, { ok: true, data: outcome, state: statePayload() });
+      } catch (err) {
+        sendJson(res, 500, { ok: false, message: err.message || 'Errore.' });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/memory/clear') {
+      try {
+        const removed = core.clearMemory();
+        for (const r of removed) deletePhoto(r.id);
+        const history = core.pushHistory({
+          status: 'config',
+          group: 'Modalità e memoria',
+          label: 'COMANDO: Cancella tutti i codici',
+          raw: '%%SpecCode18',
+          message: `Memoria svuotata (${removed.length} codici eliminati).`,
+        });
+        saveState();
+        broadcast();
+        sendJson(res, 200, { ok: true, data: { cleared: removed.length, history }, state: statePayload() });
+      } catch (err) {
+        sendJson(res, 500, { ok: false, message: err.message || 'Errore.' });
+      }
+      return;
+    }
+
+    const photoGetMatch = /^\/api\/photo\/(\d+)$/.exec(pathname);
+    if (photoGetMatch && (method === 'GET' || method === 'HEAD')) {
+      const id = Number(photoGetMatch[1]);
+      const file = photoPath(id);
+      let stat = null;
+      try { stat = fs.statSync(file); } catch { stat = null; }
+      if (!stat || !stat.isFile()) {
+        sendJson(res, 404, { ok: false, message: 'Foto non presente.' });
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'image/jpeg',
+        'Content-Length': String(stat.size),
+        'Cache-Control': 'no-store',
+      });
+      if (method === 'HEAD') res.end();
+      else fs.createReadStream(file).pipe(res);
+      return;
+    }
+
+    const recMatch = /^\/api\/records\/(\d+)$/.exec(pathname);
+    if (recMatch) {
+      const id = Number(recMatch[1]);
+      if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+        try {
+          const body = await readJson(req, 4 * 1024 * 1024);
+          const patch = {};
+          for (const k of ['description', 'quantity', 'lotCode', 'productionDate', 'expiryDate']) {
+            if (Object.prototype.hasOwnProperty.call(body, k)) patch[k] = body[k];
+          }
+          const result = core.updateRecord(id, patch);
+          if (!result.ok) {
+            sendJson(res, 400, { ok: false, message: result.error || 'Modifica non valida.' });
+            return;
+          }
+          saveState();
+          broadcast();
+          sendJson(res, 200, { ok: true, data: result.record, state: statePayload() });
+        } catch (err) {
+          sendJson(res, err.status || 500, { ok: false, message: err.message || 'Errore.' });
+        }
+        return;
+      }
+      if (method === 'DELETE') {
+        const result = core.removeRecord(id);
+        if (!result.ok) {
+          sendJson(res, 404, { ok: false, message: result.error || 'Articolo non trovato.' });
+          return;
+        }
+        deletePhoto(id);
+        saveState();
+        broadcast();
+        sendJson(res, 200, { ok: true, data: result, state: statePayload() });
+        return;
+      }
+    }
+
+    const photoMatch = /^\/api\/records\/(\d+)\/photo$/.exec(pathname);
+    if (photoMatch) {
+      const id = Number(photoMatch[1]);
+      const rec = core.state.records.find((r) => r.id === id);
+      if (!rec) {
+        sendJson(res, 404, { ok: false, message: 'Articolo non trovato.' });
+        return;
+      }
+      if (method === 'POST') {
+        try {
+          const body = await readJson(req, 8 * 1024 * 1024);
+          const dataUrl = String(body.dataUrl || '');
+          const m = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl);
+          if (!m) {
+            sendJson(res, 400, { ok: false, message: 'Immagine non valida (serve JPEG).' });
+            return;
+          }
+          // Il client invia JPEG ridimensionato; se arriva altro formato si salva comunque come JPEG solo se jpeg.
+          if (!/^jpe?g$/i.test(m[1])) {
+            sendJson(res, 400, { ok: false, message: 'Formato non supportato: invia una foto JPEG.' });
+            return;
+          }
+          const buf = Buffer.from(m[2].replace(/\s+/g, ''), 'base64');
+          if (buf.length < 32) {
+            sendJson(res, 400, { ok: false, message: 'Foto vuota.' });
+            return;
+          }
+          fs.writeFileSync(photoPath(id), buf);
+          saveState();
+          broadcast();
+          sendJson(res, 200, { ok: true, data: { id, hasPhoto: true }, state: statePayload() });
+        } catch (err) {
+          sendJson(res, err.status || 500, { ok: false, message: err.message || 'Errore.' });
+        }
+        return;
+      }
+      if (method === 'DELETE') {
+        deletePhoto(id);
+        saveState();
+        broadcast();
+        sendJson(res, 200, { ok: true, data: { id, hasPhoto: false }, state: statePayload() });
+        return;
+      }
+      if (method === 'GET' || method === 'HEAD') {
+        const file = photoPath(id);
+        let stat = null;
+        try { stat = fs.statSync(file); } catch { stat = null; }
+        if (!stat || !stat.isFile()) {
+          sendJson(res, 404, { ok: false, message: 'Foto non presente.' });
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'image/jpeg',
+          'Content-Length': String(stat.size),
+          'Cache-Control': 'no-store',
+        });
+        if (method === 'HEAD') res.end();
+        else fs.createReadStream(file).pipe(res);
+        return;
+      }
+    }
+
+    if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+      serveStatic(res, path.join(PUBLIC_DIR, 'index.html'));
+      return;
+    }
+    if (method === 'GET' && (pathname === '/hid' || pathname === '/hid/')) {
+      serveStatic(res, path.join(PUBLIC_DIR, 'hid.html'));
+      return;
+    }
+    if (method === 'GET' && pathname === '/favicon.ico') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    if (method === 'GET' && /^\/[A-Za-z0-9._-]+$/.test(pathname)) {
+      const file = path.join(PUBLIC_DIR, pathname.slice(1));
+      if (file.startsWith(PUBLIC_DIR) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+        serveStatic(res, file);
+        return;
+      }
+    }
+    sendJson(res, 404, { ok: false, message: 'Non trovato.' });
+  }
+
+  function serveStatic(res, file) {
+    try {
+      const stat = fs.statSync(file);
+      const ext = path.extname(file).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'Content-Length': String(stat.size),
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      fs.createReadStream(file).pipe(res);
+    } catch {
+      sendJson(res, 404, { ok: false, message: 'File non trovato.' });
+    }
+  }
+
+  async function listen() {
+    httpServer = http.createServer((req, res) => {
+      void handleHttp(req, res).catch((err) => {
+        log('[schermotera] errore richiesta:', err);
+        if (!res.headersSent) sendJson(res, 500, { ok: false, message: 'Errore interno.' });
+        else if (!res.writableEnded) res.end();
+      });
+    });
+    await new Promise((resolve, reject) => {
+      httpServer.once('error', reject);
+      httpServer.listen(options.httpPort ?? DEFAULT_HTTP_PORT, '0.0.0.0', resolve);
+    });
+    actualHttpPort = httpServer.address().port;
+
+    // Ascolto pistola: stesso protocollo JSON di TeraD5100-Ricevitore.exe (TCP 51700).
+    const scannerPort = options.scannerPort === undefined ? DEFAULT_SCANNER_PORT : options.scannerPort;
+    if (scannerPort > 0) {
+      try {
+        tcpServer = net.createServer((sock) => {
+          let buf = '';
+          sock.on('data', (chunk) => {
+            buf += chunk.toString('utf8');
+            let idx;
+            while ((idx = buf.indexOf('\n')) >= 0) {
+              const line = buf.slice(0, idx).trim();
+              buf = buf.slice(idx + 1);
+              if (!line) continue;
+              let msg;
+              try { msg = JSON.parse(line); } catch { continue; }
+              const reply = tcpLineHandler(msg);
+              if (reply) {
+                try { sock.write(JSON.stringify(reply) + '\n'); } catch { /* ignore */ }
+              }
+            }
+          });
+          sock.on('error', () => {});
+        });
+        await new Promise((resolve, reject) => {
+          tcpServer.once('error', reject);
+          tcpServer.listen(scannerPort, '0.0.0.0', resolve);
+        });
+        actualScannerPort = tcpServer.address().port;
+        log(`[schermotera] In ascolto pistola TCP ${actualScannerPort}`);
+      } catch (err) {
+        tcpServer = null;
+        actualScannerPort = null;
+        log('[schermotera] TCP pistola non avviato:', err.message);
+      }
+    }
+
+    // Discovery UDP 51701 (stesso magic del ricevitore Tera) per l'app TeraD5100e o bridge.
+    const discoveryPort = options.discoveryPort === undefined
+      ? (process.env.SCHERMOTERA_DISCOVERY_PORT === '0' ? 0 : DEFAULT_DISCOVERY_PORT)
+      : options.discoveryPort;
+    if (discoveryPort > 0 && actualScannerPort) {
+      try {
+        udpSocket = dgram.createSocket('udp4');
+        udpSocket.on('message', (msg, rinfo) => {
+          if (msg.toString('utf8').trim() !== 'TERAD5100_DISCOVER') return;
+          const reply = Buffer.from(JSON.stringify({
+            app: 'TeraD5100-Ricevitore',
+            port: actualScannerPort,
+            host: os.hostname(),
+            version: `SchermoTera ${VERSION}`,
+          }), 'utf8');
+          try { udpSocket.send(reply, rinfo.port, rinfo.address); } catch { /* ignore */ }
+        });
+        udpSocket.on('error', () => {});
+        await new Promise((resolve) => {
+          udpSocket.bind(discoveryPort, () => resolve());
+          udpSocket.once('error', () => resolve());
+        });
+      } catch {
+        udpSocket = null;
+      }
+    }
+    return { httpPort: actualHttpPort, scannerPort: actualScannerPort };
+  }
+
+  async function close() {
+    for (const res of Array.from(sseClients)) {
+      try { res.end(); } catch { /* ignore */ }
+    }
+    sseClients.clear();
+    if (udpSocket) {
+      try { udpSocket.close(); } catch { /* ignore */ }
+      udpSocket = null;
+    }
+    if (tcpServer) {
+      await new Promise((resolve) => tcpServer.close(() => resolve()));
+      tcpServer = null;
+    }
+    if (httpServer) {
+      await new Promise((resolve) => httpServer.close(() => resolve()));
+      httpServer = null;
+    }
+    actualHttpPort = null;
+    actualScannerPort = null;
+  }
+
+  return {
+    core,
+    dataDir,
+    listen,
+    close,
+    getHttpPort: () => actualHttpPort,
+    getScannerPort: () => actualScannerPort,
+    getState: statePayload,
+    processCode,
+  };
+}
+
+async function main() {
+  const argPort = (name, fallback) => {
+    const i = process.argv.indexOf(name);
+    if (i >= 0 && i + 1 < process.argv.length) {
+      const n = Number(process.argv[i + 1]);
+      if (Number.isInteger(n) && n >= 0 && n < 65536) return n;
+    }
+    return fallback;
+  };
+  const httpPort = argPort('--port', Number(process.env.SCHERMOTERA_PORT) || DEFAULT_HTTP_PORT);
+  const scannerPort = argPort('--scanner-port', process.env.SCHERMOTERA_SCANNER_PORT === '0' ? 0 : (Number(process.env.SCHERMOTERA_SCANNER_PORT) || DEFAULT_SCANNER_PORT));
+  const app = createSchermoTeraApp({ httpPort, scannerPort });
+  const { httpPort: hp, scannerPort: sp } = await app.listen();
+  const addrs = localAddresses();
+  console.log('');
+  console.log('SchermoTera avviato.');
+  console.log(`Pagina web (cellulare, stessa Wi-Fi):`);
+  for (const a of addrs) console.log(`  http://${a.address}:${hp}/   (${a.name})`);
+  console.log(`  http://localhost:${hp}/`);
+  console.log(`Pagina cattura HID sul PC: http://localhost:${hp}/hid`);
+  console.log(`Pistola TCP: ${sp || 'non attivo'} · Discovery UDP: ${sp ? (DEFAULT_DISCOVERY_PORT) : 'off'}`);
+  console.log('Premi CTRL+C per chiudere.');
+  const shutdown = async () => {
+    try { await app.close(); } catch { /* ignore */ }
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => {
+    console.error('Errore avvio SchermoTera:', err);
+    process.exit(1);
+  });
+}

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1020">
+  <title>SchermoTera · TeraD5100e</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <button type="button" class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
+      <div class="brand-wrap">
+        <div class="brand"><span class="brand-terra">Tera</span><span class="brand-rest">D5100e</span></div>
+        <div class="brand-sub">Schermo pistola · 2D Barcode Reader</div>
+      </div>
+      <span class="led-dot" id="ledDot" title="In ascolto"></span>
+      <span class="battery-pill" id="batteryPill" title="Stato">100%</span>
+    </header>
+
+    <div class="menu-panel hidden" id="menuPanel">
+      <div class="menu-title">SchermoTera <span id="verLabel"></span></div>
+      <div class="menu-line" id="serverUrls"></div>
+      <div class="menu-line" id="serverListen"></div>
+      <button type="button" class="menu-action" id="menuClose">Chiudi menu</button>
+    </div>
+
+    <main class="content">
+      <section class="action-row">
+        <button type="button" class="side-btn send" id="uploadBtn">Invia<br>al PC</button>
+        <button type="button" class="side-btn clear" id="clearBtn">Cancella<br>memoria</button>
+      </section>
+      <div class="hint-line" id="hintLine">In attesa di codici dalla pistola…</div>
+
+      <section class="panel manual-panel">
+        <label class="manual-label" for="manualInput">Invia codice a mano (test)</label>
+        <form id="manualForm" class="manual-form" autocomplete="off">
+          <input id="manualInput" class="manual-input" type="text" inputmode="text" autocapitalize="characters"
+                 autocorrect="off" spellcheck="false" placeholder="Codice o comando (es. 8055136822059)" />
+          <button type="submit" class="manual-btn" id="manualSend">Invia</button>
+        </form>
+      </section>
+
+      <section class="panel memory-panel">
+        <div class="panel-head">
+          <span class="panel-title">MEMORIA</span>
+          <span class="panel-count orange" id="memCount">0 / 4096</span>
+        </div>
+        <div id="memEmpty" class="empty-text">Nessun codice in memoria.</div>
+        <div id="memList" class="mem-list"></div>
+      </section>
+
+      <section class="panel history-panel">
+        <button type="button" class="panel-head history-head" id="historyHead" aria-expanded="false">
+          <span class="panel-title">CRONOLOGIA LETTURE</span>
+          <span class="panel-count" id="historyCount">(0)</span>
+          <span class="chevron" id="historyChevron">▸</span>
+        </button>
+        <div id="historyBody" class="history-body hidden"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-overlay hidden" id="detailOverlay" role="dialog" aria-modal="true">
+    <div class="detail-modal" id="detailModal">
+      <div class="detail-title" id="detailTitle">Dettaglio codice</div>
+      <div class="detail-scroll">
+        <div class="section-title">CODICE DECODIFICATO</div>
+        <div class="decoded-box mono" id="detailRaw">-</div>
+
+        <div class="section-title">LOTTO E DATE</div>
+        <div class="form-row readonly-row" id="detailCodeRow">
+          <span class="form-label">Codice</span>
+          <span class="readonly-value mono" id="detailCode">-</span>
+        </div>
+        <label class="form-row">
+          <span class="form-label">Lotto</span>
+          <input class="field-input mono" id="detailLot" type="text" maxlength="40" autocapitalize="characters" autocomplete="off" />
+        </label>
+        <label class="form-row">
+          <span class="form-label">Data di produzione</span>
+          <input class="field-input" id="detailProduction" type="date" />
+        </label>
+        <label class="form-row">
+          <span class="form-label">Data di scadenza</span>
+          <input class="field-input" id="detailExpiry" type="date" />
+        </label>
+        <div class="tiny-hint">Facoltativi · inviati a Magazzino (lotto esistente: dati in archivio).</div>
+
+        <div class="section-title">QUANTITÀ</div>
+        <div class="form-row">
+          <span class="form-label">Quantità</span>
+          <input class="field-input qty-input mono" id="detailQty" type="number" min="1" max="999999" inputmode="numeric" />
+        </div>
+        <div class="tiny-hint" id="detailQtyHint">1-999 · inviato al PC ripetuto</div>
+
+        <div class="section-title">DESCRIZIONE ARTICOLO</div>
+        <input class="field-input full" id="detailDescription" type="text" maxlength="200" autocapitalize="sentences" autocomplete="off" />
+        <div class="tiny-hint">Max 200 caratteri.</div>
+
+        <div class="section-title">FOTO PRODOTTO</div>
+        <div id="photoArea" class="photo-area">
+          <button type="button" class="photo-btn" id="photoTakeBtn">Scatta foto</button>
+          <div class="photo-preview-box hidden" id="photoPreviewBox">
+            <img id="photoImg" class="photo-img" alt="Foto prodotto" />
+            <button type="button" class="photo-remove" id="photoRemoveBtn" aria-label="Rimuovi foto prodotto">✕</button>
+          </div>
+          <div class="tiny-hint" id="photoStatus">Inviata a Magazzino; offline in Pictures/TeraD5100. X per rimuovere.</div>
+          <input type="file" id="photoInput" accept="image/*" capture="environment" class="hidden" />
+        </div>
+      </div>
+      <div class="detail-actions">
+        <button type="button" class="detail-btn" id="detailCloseBtn">CHIUDI</button>
+        <button type="button" class="detail-btn" id="detailSaveBtn">SALVA</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
