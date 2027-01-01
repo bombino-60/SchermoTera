@@ -102,6 +102,7 @@ describe('SchermoTera core: elaborazione codici come TeraD5100e', () => {
     assert.equal(upd.record.refCode, 'REF-001');
     assert.equal(upd.record.description, 'Articolo test');
     assert.equal(upd.record.quantity, 3);
+    assert.match(core.buildSendLines()[0], /^43245\{L:L1\|P:250102\|S:281231\|R:REF-001\}\*\*Articolo test\*\*\r\n/);
     assert.equal(core.updateRecord(out.record.id, { raw: '   ' }).ok, false);
     const saved = JSON.parse(JSON.stringify(core.serialize()));
     const core2 = new TeraCore(saved);
