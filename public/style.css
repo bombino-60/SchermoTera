@@ -301,32 +301,11 @@ body {
   .toast { font-size: 13.5px; max-width: min(90vw, 520px); padding: 12px 18px; }
 }
 
-/* Tablet in orizzontale / schermi larghi: due colonne mantenendo la gerarchia dei comandi
-   (Inventario/Cancella sopra, Scarica pistola sotto, poi inserimento manuale e cronologia a sinistra;
-   MEMORIA a destra). */
+/* Tablet in orizzontale / schermi larghi: SEMPRE un'unica colonna centrata,
+   con gli stessi riquadri nell'ordine dei comandi (nessuna griglia a due colonne). */
 @media (min-width: 900px) {
-  .app { max-width: 1080px; padding: max(26px, env(safe-area-inset-top)) 32px calc(40px + env(safe-area-inset-bottom)); }
-  .content {
-    display: grid;
-    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
-    grid-template-areas:
-      "top mem"
-      "bottom mem"
-      "hint mem"
-      "hid mem"
-      "manual mem"
-      "history mem";
-    align-items: start;
-    gap: 12px 18px;
-  }
-  .action-top { grid-area: top; }
-  .action-bottom { grid-area: bottom; }
-  .hint-line { grid-area: hint; padding-top: 4px; }
-  .hid-line { grid-area: hid; margin-top: -8px; }
-  .manual-panel { grid-area: manual; }
-  .history-panel { grid-area: history; }
-  .memory-panel { grid-area: mem; align-self: stretch; min-height: 100%; }
-  .history-body { max-height: 260px; }
+  .app { max-width: 760px; padding: max(26px, env(safe-area-inset-top)) 28px calc(40px + env(safe-area-inset-bottom)); }
+  .content { display: flex; flex-direction: column; gap: 14px; }
   .detail-modal { max-width: 680px; }
   .detail-title { padding: 24px 32px 10px; }
   .detail-scroll { padding: 8px 32px 12px; }

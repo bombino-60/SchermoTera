@@ -15,7 +15,7 @@ Spunta `[x]` man mano.
 - [ ] Su cellulare in verticale (es. 390×844) tutto sta nello schermo, nessuno scroll orizzontale.
 - [ ] Su cellulare piccolo (es. 320×568) non ci sono sovrapposizioni o tagli; il dettaglio scorre e SALVA/CHIUDI restano visibili.
 - [ ] Su tablet verticale (es. 768×1024) la pagina usa una colonna piu' larga e comoda al tocco, senza scroll orizzontale.
-- [ ] Su tablet orizzontale (es. 1024×768) i comandi restano in ordine: Inventario/Cancella sopra, Scarica pistola sotto, poi inserimento manuale/cronologia a sinistra e MEMORIA a destra.
+- [ ] Su tablet orizzontale / schermi larghi (es. 1024×768) i riquadri restano **in un'unica colonna centrata**, nello stesso ordine: Inventario/Cancella, Scarica pistola, stato, inserimento manuale, MEMORIA, CRONOLOGIA.
 - [ ] Il dettaglio codice su tablet si adatta (piu' largo) e resta scorrevole con SALVA/CHIUDI visibili.
 - [ ] I campi hanno dimensione testo >= 16px su mobile (niente zoom automatico iOS) e i pulsanti restano facili da toccare.
 

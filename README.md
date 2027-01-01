@@ -86,7 +86,7 @@ I pulsanti in alto sono tre: sopra **Inventario** (piccolo, **blu**) e **Cancell
 - `data/photos/<id>.jpg`: foto prodotto
 - `data/outbox/*.txt`: file prodotti da **Invia al PC**
 
-La pagina si aggiorna in tempo reale con Server-Sent Events (`/api/events`). Il layout e' **mobile-first responsive**: colonna compatta su cellulare verticale, piu' ampia su tablet verticale, due colonne su tablet orizzontale (comandi e inserimento a sinistra, MEMORIA a destra) mantenendo la gerarchia dei pulsanti.
+La pagina si aggiorna in tempo reale con Server-Sent Events (`/api/events`). Il layout e' **mobile-first responsive**: tutti i riquadri restano sempre **in un'unica colonna centrata** (anche su tablet e schermi larghi), con larghezza e spaziature adattate allo schermo e la stessa gerarchia dei comandi (Inventario/Cancella, Scarica pistola, stato, inserimento manuale, MEMORIA, CRONOLOGIA).
 
 ## API principali
 
