@@ -111,6 +111,9 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.match(html, /id="clearDeletePhotosBtn"/);
     assert.match(html, /id="readingsOverlay"/);
     assert.match(html, /id="readingsList"/);
+    assert.match(html, /id="saveOverlay"/);
+    assert.match(html, /id="saveFileName"/);
+    assert.match(html, /id="saveConfirmBtn"/);
     assert.match(html, /id="menuBackdrop"/);
     assert.match(html, /id="menuDrawer"|class="menu-drawer/);
     assert.match(html, /id="infoBtn"/);
@@ -258,6 +261,21 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     const savedText = fs.readFileSync(path.join(dataDir, 'rilevazioni', saveJson.data.fileName), 'utf8');
     assert.match(savedText, /# SchermoTera rilevazione v1/);
     assert.match(savedText, /\tREF9\tLOT9\t/);
+
+    const saveNamed = await fetch(`${base}/api/readings/save`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName: 'Rilevazione mia' }),
+    });
+    const saveNamedJson = await saveNamed.json();
+    assert.equal(saveNamedJson.data.fileName, 'Rilevazione mia.txt');
+    assert.equal(fs.existsSync(path.join(dataDir, 'rilevazioni', 'Rilevazione mia.txt')), true);
+    const saveNamed2 = await fetch(`${base}/api/readings/save`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName: 'Rilevazione mia.txt' }),
+    });
+    assert.equal((await saveNamed2.json()).data.fileName, 'Rilevazione mia-2.txt');
+    const saveInvalid = await fetch(`${base}/api/readings/save`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName: '...' }),
+    });
+    assert.equal(saveInvalid.status, 400);
 
     await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"keepPhotos":false}' });
     const list = await (await fetch(`${base}/api/readings`)).json();

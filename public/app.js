@@ -668,16 +668,38 @@
     document.body.classList.remove('menu-open');
   }
 
-  async function saveReading() {
-    const btn = $('saveReadingBtn');
+  function openSaveModal() {
+    closeMenu();
+    const input = $('saveFileName');
+    input.value = '';
+    $('saveError').textContent = '';
+    $('saveDirHint').textContent = state && state.readingsDir ? `Cartella sul PC: ${state.readingsDir}` : '';
+    $('saveOverlay').classList.remove('hidden');
+    try { input.focus(); } catch { /* ignore */ }
+    requestAnimationFrame(() => { try { input.focus(); } catch { /* ignore */ } });
+    setTimeout(() => { try { input.focus(); } catch { /* ignore */ } }, 80);
+  }
+
+  function closeSaveModal() {
+    $('saveOverlay').classList.add('hidden');
+  }
+
+  async function confirmSaveReading() {
+    const btn = $('saveConfirmBtn');
     btn.disabled = true;
+    $('saveError').textContent = '';
     try {
-      const res = await api('/api/readings/save', { method: 'POST', body: '{}' });
+      const res = await api('/api/readings/save', {
+        method: 'POST',
+        body: JSON.stringify({ fileName: $('saveFileName').value.trim() }),
+      });
       const out = res.data || {};
-      closeMenu();
+      closeSaveModal();
       showToast(`Rilevazione salvata sul PC: ${out.fileName} (${out.count ?? 0} letture).`, 6000);
     } catch (err) {
-      showToast(err.message || 'Salvataggio rilevazione non riuscito.', 5500);
+      const msg = err.message || 'Salvataggio rilevazione non riuscito.';
+      $('saveError').textContent = msg;
+      showToast(msg, 5000);
     } finally {
       btn.disabled = false;
     }
@@ -784,8 +806,19 @@
     $('menuBackdrop').addEventListener('click', closeMenu);
     $('infoBtn').addEventListener('click', showMenuInfo);
     $('infoBackBtn').addEventListener('click', showMenuMain);
-    $('saveReadingBtn').addEventListener('click', saveReading);
+    $('saveReadingBtn').addEventListener('click', openSaveModal);
     $('loadReadingBtn').addEventListener('click', () => { void openReadingsModal(); });
+    $('saveCancelBtn').addEventListener('click', closeSaveModal);
+    $('saveConfirmBtn').addEventListener('click', () => { void confirmSaveReading(); });
+    $('saveOverlay').addEventListener('click', (ev) => {
+      if (ev.target === $('saveOverlay')) closeSaveModal();
+    });
+    $('saveFileName').addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        void confirmSaveReading();
+      }
+    });
     $('readingsCancelBtn').addEventListener('click', closeReadingsModal);
     $('readingsOverlay').addEventListener('click', (ev) => {
       if (ev.target === $('readingsOverlay')) closeReadingsModal();
@@ -809,7 +842,8 @@
     $('photoRemoveBtn').addEventListener('click', removePhoto);
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
-        if (!$('readingsOverlay').classList.contains('hidden')) closeReadingsModal();
+        if (!$('saveOverlay').classList.contains('hidden')) closeSaveModal();
+        else if (!$('readingsOverlay').classList.contains('hidden')) closeReadingsModal();
         else if (!$('clearOverlay').classList.contains('hidden')) closeClearModal();
         else if (!$('infoOverlay').classList.contains('hidden')) closePopup();
         else if (!$('detailOverlay').classList.contains('hidden')) closeDetail();

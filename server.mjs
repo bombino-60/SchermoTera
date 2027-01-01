@@ -264,11 +264,25 @@ export function createSchermoTeraApp(options = {}) {
   }
 
   /** Salva una rilevazione in file di testo sul PC (cartella dati\rilevazioni). */
-  function saveReadingOnPc() {
+  function saveReadingOnPc(customNameInput = '') {
     if (!core.state.records.length) {
       return { ok: false, status: 400, message: 'Memoria vuota: nessuna lettura da salvare.' };
     }
-    const base = `SchermoTera-rilevazione-${timestampForFile()}`;
+    let base = String(customNameInput ?? '').trim();
+    if (base) {
+      base = base
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+        .replace(/^\.+/, '')
+        .replace(/[. ]+$/g, '')
+        .trim()
+        .slice(0, 100);
+      if (/\.txt$/i.test(base)) base = base.slice(0, -4).replace(/[. ]+$/g, '').trim();
+      if (!base) {
+        return { ok: false, status: 400, message: 'Nome file non valido.' };
+      }
+    } else {
+      base = `SchermoTera-rilevazione-${timestampForFile()}`;
+    }
     let fileName = `${base}.txt`;
     let filePath = path.join(readingsDir, fileName);
     let n = 2;
@@ -919,7 +933,8 @@ export function createSchermoTeraApp(options = {}) {
 
     if (method === 'POST' && pathname === '/api/readings/save') {
       try {
-        const resSave = saveReadingOnPc();
+        const body = await readJson(req, 16 * 1024);
+        const resSave = saveReadingOnPc(body.fileName);
         if (!resSave.ok) {
           sendJson(res, resSave.status || 400, { ok: false, message: resSave.message });
           return;

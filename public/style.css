@@ -275,6 +275,10 @@ body.menu-open { overflow: hidden; }
 .clear-choice.cancel { background: #1f2937; border-color: #4b5563; color: #e5e7eb; }
 .clear-choice:active { transform: translateY(1px); filter: brightness(.92); }
 
+.save-modal { max-width: 400px; }
+.save-name-input { width: 100%; margin-top: 10px; font-size: 16px; }
+.save-error { color: var(--red); font-size: 12px; min-height: 16px; margin-top: 6px; }
+.save-confirm-btn { color: #5eead4 !important; font-weight: 800; }
 .readings-modal { max-width: 440px; }
 .readings-dir { font-size: 11.5px; color: var(--muted); word-break: break-all; margin-bottom: 10px; }
 .readings-list { display: flex; flex-direction: column; gap: 7px; max-height: 260px; overflow-y: auto; margin-top: 8px; }

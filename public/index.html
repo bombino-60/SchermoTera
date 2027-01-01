@@ -162,6 +162,21 @@
     </div>
   </div>
 
+  <div class="modal-overlay hidden" id="saveOverlay" role="dialog" aria-modal="true">
+    <div class="info-modal save-modal">
+      <div class="info-title">Salva rilevazione sul PC</div>
+      <div class="info-message">Dai un nome al file (estensione .txt aggiunta automaticamente):</div>
+      <input type="text" class="field-input full save-name-input" id="saveFileName" maxlength="100"
+             placeholder="es. rilevazione 1" autocomplete="off" autocorrect="off" spellcheck="false" />
+      <div class="tiny-hint" id="saveDirHint"></div>
+      <div class="save-error" id="saveError"></div>
+      <div class="info-actions">
+        <button type="button" class="detail-btn" id="saveCancelBtn">Annulla</button>
+        <button type="button" class="detail-btn save-confirm-btn" id="saveConfirmBtn">Salva</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay hidden" id="readingsOverlay" role="dialog" aria-modal="true">
     <div class="info-modal readings-modal">
       <div class="info-title">Carica rilevazione dal PC</div>

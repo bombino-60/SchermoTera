@@ -74,7 +74,8 @@ Spunta `[x]` man mano.
 - [ ] Il menu ☰ si apre come **drawer/layer sopra la pagina** (sfondo oscurato, scorrimento pagina bloccato), classico menu da cellulare; si chiude con X, toccando fuori o con Esc.
 - [ ] Le voci del menu sono, nell'ordine: **Salva rilevazione**, **Carica rilevazione**, **Info** (ultima).
 - [ ] **Info** mostra versione SchermoTera, pagine sul cellulare (URL), modalità, pistola TCP, cattura HID, stato Magazzino e cartella rilevazioni sul PC; si torna al menu con Indietro.
-- [ ] **Salva rilevazione** salva un file di testo **sul PC** nella cartella dati `rilevazioni` (es. `%LOCALAPPDATA%\SchermoTera\data\rilevazioni` o `data\rilevazioni`), nome `SchermoTera-rilevazione-AAAAMMGG-HHMMSS.txt`, senza scaricare nulla sul telefono.
+- [ ] **Salva rilevazione** apre un pop-up per **dare un nome al file** (estensione `.txt` aggiunta automaticamente; se il nome esiste già viene aggiunto `-2`, `-3`, …); salvando senza nome usa `SchermoTera-rilevazione-AAAAMMGG-HHMMSS.txt`.
+- [ ] Il file viene salvato **sul PC** nella cartella dati `rilevazioni` (es. `%LOCALAPPDATA%\SchermoTera\data\rilevazioni` o `data\rilevazioni`), senza scaricare nulla sul telefono.
 - [ ] Il file contiene codice, quantità, descrizione, Ref., lotto, date e data/ora ed è leggibile/modificabile sul PC.
 - [ ] **Carica rilevazione** mostra l'elenco dei file salvati sul PC; scegliendone uno rimette le letture in MEMORIA mantenendo quantità, descrizione, Ref., lotto, date e data/ora.
 - [ ] Funziona anche dopo aver cancellato la memoria; il telefono non usa file propri.
