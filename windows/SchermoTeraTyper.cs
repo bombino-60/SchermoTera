@@ -5,6 +5,7 @@
 // Compilazione (C# 5, .NET Framework 4.x):
 //   csc.exe /nologo /target:exe /optimize+ /codepage:65001 /utf8output /out:..\dist\SchermoTera-Type.exe SchermoTeraTyper.cs
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -60,6 +61,131 @@ namespace SchermoTeraTyper
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetWindowTextLength(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        public static extern bool BringWindowToTop(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll")]
+        public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        [DllImport("kernel32.dll")]
+        public static extern uint GetCurrentThreadId();
+    }
+
+    /// <summary>
+    /// Porta in primo piano la finestra aperta del programma di destinazione (es. CRI Magazzino),
+    /// qualunque pagina/dialogo sia aperto, cosi' "Invia al PC" digita nella pagina Magazzino
+    /// corrente (scarico, inventario, riconciliazione, ecc.) e non in un'altra applicazione.
+    /// </summary>
+    internal static class WindowFocus
+    {
+        private static bool ProcessMatches(IntPtr hWnd, string target)
+        {
+            uint pid;
+            Native.GetWindowThreadProcessId(hWnd, out pid);
+            if (pid == 0) return false;
+            try
+            {
+                Process p = Process.GetProcessById((int)pid);
+                string name = p.ProcessName ?? "";
+                if (string.Equals(name, target, StringComparison.OrdinalIgnoreCase)) return true;
+                if (name.IndexOf(target, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        private static string WindowTitle(IntPtr hWnd)
+        {
+            StringBuilder sb = new StringBuilder(512);
+            try { Native.GetWindowText(hWnd, sb, sb.Capacity); } catch { }
+            return sb.ToString();
+        }
+
+        private static bool TitleMatches(IntPtr hWnd, string target)
+        {
+            string title = WindowTitle(hWnd);
+            return title.Length > 0 && title.IndexOf(target, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static IntPtr FindWindow(string target, bool byTitle)
+        {
+            IntPtr found = IntPtr.Zero;
+            Native.EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                if (!Native.IsWindowVisible(h)) return true;
+                if (Native.GetWindowTextLength(h) == 0) return true;
+                bool match = byTitle ? TitleMatches(h, target) : ProcessMatches(h, target);
+                if (!match) return true;
+                found = h;
+                return false;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        /// <summary>Ritorna true se ha cambiato finestra in primo piano.</summary>
+        public static bool FocusTarget(string target)
+        {
+            string t = (target ?? "").Trim();
+            if (t.Length == 0 || t == "*") return false;
+            IntPtr fg = Native.GetForegroundWindow();
+            if (fg != IntPtr.Zero && ProcessMatches(fg, t)) return false;
+
+            IntPtr found = FindWindow(t, false);
+            if (found == IntPtr.Zero) found = FindWindow(t, true);
+            if (found == IntPtr.Zero) return false;
+
+            try
+            {
+                if (Native.IsIconic(found)) Native.ShowWindow(found, 9); // SW_RESTORE
+                Native.ShowWindow(found, 5); // SW_SHOW
+                IntPtr curFg = Native.GetForegroundWindow();
+                uint fgPid;
+                uint fgTid = curFg != IntPtr.Zero ? Native.GetWindowThreadProcessId(curFg, out fgPid) : 0;
+                uint targetPid;
+                uint targetTid = Native.GetWindowThreadProcessId(found, out targetPid);
+                uint curTid = Native.GetCurrentThreadId();
+                bool a1 = false, a2 = false;
+                if (fgTid != 0 && fgTid != curTid) a1 = Native.AttachThreadInput(curTid, fgTid, true);
+                if (targetTid != 0 && targetTid != curTid) a2 = Native.AttachThreadInput(curTid, targetTid, true);
+                Native.BringWindowToTop(found);
+                Native.SetForegroundWindow(found);
+                if (a1) Native.AttachThreadInput(curTid, fgTid, false);
+                if (a2) Native.AttachThreadInput(curTid, targetTid, false);
+                Thread.Sleep(180);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static string ForegroundTitle()
+        {
+            IntPtr fg = Native.GetForegroundWindow();
+            return fg != IntPtr.Zero ? WindowTitle(fg) : "";
+        }
     }
 
     internal static class HidTyper
@@ -180,9 +306,16 @@ namespace SchermoTeraTyper
             string text = "";
             try
             {
-                if (args.Length >= 2 && args[0] == "--base64")
+                string base64 = null;
+                string targetProcess = "";
+                for (int i = 0; i < args.Length; i++)
                 {
-                    text = Encoding.UTF8.GetString(Convert.FromBase64String(args[1]));
+                    if (args[i] == "--target-process" && i + 1 < args.Length) { targetProcess = args[i + 1]; i++; }
+                    else if (args[i] == "--base64" && i + 1 < args.Length) { base64 = args[i + 1]; i++; }
+                }
+                if (base64 != null)
+                {
+                    text = Encoding.UTF8.GetString(Convert.FromBase64String(base64));
                 }
                 else
                 {
@@ -191,15 +324,16 @@ namespace SchermoTeraTyper
                         text = reader.ReadToEnd();
                     }
                 }
-                StringBuilder title = new StringBuilder(512);
-                IntPtr fg = Native.GetForegroundWindow();
-                if (fg != IntPtr.Zero) Native.GetWindowText(fg, title, title.Capacity);
+                bool switched = false;
+                try { switched = WindowFocus.FocusTarget(targetProcess); } catch { switched = false; }
+                string title = WindowFocus.ForegroundTitle();
                 string skipped;
                 int failed;
                 int typed = HidTyper.TypeText(text, out skipped, out failed);
                 Console.OutputEncoding = new UTF8Encoding(false);
                 Console.WriteLine("{\"typed\":" + typed + ",\"failed\":" + failed
-                    + ",\"skipped\":\"" + Esc(skipped) + "\",\"target\":\"" + Esc(title.ToString()) + "\"}");
+                    + ",\"switched\":" + (switched ? "true" : "false")
+                    + ",\"skipped\":\"" + Esc(skipped) + "\",\"target\":\"" + Esc(title) + "\"}");
                 return failed > 0 ? 2 : 0;
             }
             catch (Exception e)

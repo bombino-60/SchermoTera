@@ -88,6 +88,25 @@ describe('SchermoTera core: elaborazione codici come TeraD5100e', () => {
     assert.equal(unknown.ok, false);
   });
 
+  it('tempo reale: il codice non entra in MEMORIA e produce il wire da digitare subito al PC', () => {
+    const core = new TeraCore();
+    core.processInput('%%SpecCode10');
+    assert.equal(core.snapshot().mode, 'realtime');
+    const out = core.processInput('8055136822059{L:LOT123|S:290101}**Vspe**');
+    assert.equal(out.ok, true);
+    assert.equal(out.kind, 'data');
+    assert.equal(out.realtime, true);
+    assert.equal(out.record.source, 'realtime');
+    assert.match(out.wire, /^8055136822059\{L:LOT123\|S:290101\}\*\*Vspe\*\*\r\n$/);
+    assert.equal(core.snapshot().records.length, 0);
+    assert.equal(core.snapshot().history.length >= 2, true);
+
+    const back = core.processInput('%%SpecCode11');
+    assert.equal(back.ok, true);
+    core.processInput('80725497');
+    assert.equal(core.snapshot().records.length, 1);
+  });
+
   it('persistenza stato tra riavvii', () => {
     const core = new TeraCore();
     const o = core.processInput('8055136822059{L:L1|P:240128|S:290101}**Vspe**');

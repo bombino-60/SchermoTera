@@ -94,7 +94,8 @@
     const hidText = hc.active
       ? `Cattura HID globale attiva (${hc.captured || 0} codici catturati)`
       : 'Cattura HID globale non attiva';
-    listen.textContent = `Pistola TCP: ${state.scannerPort || 'non attivo'} · ${hidText}`;
+    const modeText = state.mode === 'realtime' ? 'Tempo reale (invio immediato al PC)' : 'Memorizzazione (invio con Invia al PC)';
+    listen.textContent = `Modalità: ${modeText} · Pistola TCP: ${state.scannerPort || 'non attivo'} · ${hidText}`;
     $('serverListen').innerHTML = '';
     $('serverListen').appendChild(listen);
   }
@@ -104,9 +105,13 @@
     $('ledDot').classList.remove('off');
     $('batteryPill').textContent = `${state.battery ?? 100}%`;
     const n = state.records.length;
-    $('hintLine').textContent = n > 0
-      ? `${n} ${n === 1 ? 'codice' : 'codici'} in memoria · in ascolto dalla pistola`
-      : 'In attesa di codici dalla pistola…';
+    if (state.mode === 'realtime') {
+      $('hintLine').textContent = 'Tempo reale · ogni codice viene inviato subito al PC (pagina Magazzino aperta)';
+    } else {
+      $('hintLine').textContent = n > 0
+        ? `${n} ${n === 1 ? 'codice' : 'codici'} in memoria · in ascolto dalla pistola`
+        : 'In attesa di codici dalla pistola…';
+    }
     const hc = state.hidCapture || {};
     const hidLine = $('hidLine');
     if (hidLine) {
@@ -406,7 +411,7 @@
         const after = await confirmOverwritePhotos(out);
         if (after && after !== msg) showToast(after, 5000);
       } else if (out.kind === 'data' && out.record) {
-        showToast(`Codice acquisito: ${out.record.code}`);
+        showToast(out.realtime ? (out.message || 'Inviato al PC in tempo reale.') : `Codice acquisito: ${out.record.code}`);
       } else {
         showToast(out.message || 'Comando eseguito.');
       }

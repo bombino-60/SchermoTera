@@ -207,7 +207,11 @@ export function createSchermoTeraApp(options = {}) {
         clearTimeout(timer);
         resolve(res);
       };
-      const child = spawn(typerExe, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      const targetProcess = options.targetProcess !== undefined
+        ? options.targetProcess
+        : (process.env.SCHERMOTERA_TARGET_PROCESS !== undefined ? process.env.SCHERMOTERA_TARGET_PROCESS : 'CRI Magazzino');
+      const typerArgs = targetProcess ? ['--target-process', String(targetProcess)] : [];
+      const child = spawn(typerExe, typerArgs, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
       const timer = setTimeout(() => {
         try { child.kill(); } catch { /* ignore */ }
         finish({ ok: false, typed: 0, failed: 0, skipped: '', target: '', error: 'Timeout simulatore tastiera.' });
@@ -365,10 +369,11 @@ export function createSchermoTeraApp(options = {}) {
         summary.details.push(`${rec.raw || rec.id}: foto non leggibile (${err.message})`);
         continue;
       }
-      const recDescription = core.descriptionFor(rec.productKey) || String(rec.description || '');
+      // name vuoto: Magazzino aggiorna la foto solo se l'articolo esiste gia' e non apre
+      // mai la maschera "Nuovo articolo" (nessuna creazione forzata durante inventario/scarico).
       const r = await postPhotoToMagazzino(srv, {
         code: String(rec.raw || rec.code || ''),
-        name: recDescription,
+        name: '',
         dataUrl,
         overwrite: Boolean(overwrite),
       });
@@ -446,6 +451,23 @@ export function createSchermoTeraApp(options = {}) {
       outcome.message += photoSyncSuffix(outcome.photoSync);
       const last = core.state.history[core.state.history.length - 1];
       if (last && String(last.raw || '').toUpperCase().startsWith('%%SPECCODE16')) {
+        last.message = outcome.message;
+      }
+    }
+    // Modalita' Tempo reale (come l'app TeraD5100e): il codice viene digitato subito al PC,
+    // nella pagina/finestra di Magazzino attualmente aperta, senza passare dalla MEMORIA.
+    if (outcome.kind === 'data' && (outcome.realtime || (outcome.record && outcome.record.source === 'realtime'))) {
+      const wire = String(outcome.wire || '');
+      outcome.typing = await typeTextToPc(wire);
+      const codeLabel = (outcome.record && (outcome.record.code || outcome.record.raw)) || '';
+      if (outcome.typing.ok) {
+        const target = outcome.typing.target ? ` in [${outcome.typing.target}]` : '';
+        outcome.message = `Tempo reale: codice ${codeLabel} inviato al PC come tastiera HID${target} (${outcome.typing.typed} tasti).`;
+      } else {
+        outcome.message = `Tempo reale: invio al PC non riuscito (${outcome.typing.error || 'errore HID'}) per il codice ${codeLabel}.`;
+      }
+      const last = core.state.history[core.state.history.length - 1];
+      if (last && String(last.label || '').includes('TRASMESSO AL PC')) {
         last.message = outcome.message;
       }
     }

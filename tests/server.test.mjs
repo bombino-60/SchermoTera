@@ -280,7 +280,7 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
     assert.equal(upJson.data.photoSync.conflicts.length, 1);
     assert.equal(received.length, 1);
     assert.equal(received[0].code, '8055136822059');
-    assert.equal(received[0].name, 'Vspe');
+    assert.equal(received[0].name, ''); // niente nome nelle richieste foto: Magazzino non crea nuovi articoli
     assert.equal(received[0].overwrite, false);
     assert.match(received[0].dataUrl, /^data:image\/jpeg;base64,/);
     assert.match(upJson.data.message, /già presenti: 1/);
@@ -304,6 +304,51 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
     const upJson = await up.json();
     assert.equal(upJson.data.photoSync.total, 0);
     assert.equal(received.length, 0);
+  });
+});
+
+describe('SchermoTera tempo reale: invio immediato al PC come tastiera', () => {
+  let dataDir;
+  let app;
+  let base;
+  const typed = [];
+
+  before(async () => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'schermotera-rt-'));
+    app = createSchermoTeraApp({
+      dataDir, httpPort: 0, scannerPort: 0, discoveryPort: 0, log: () => {}, magazzinoPort: 0,
+      typeText: async (text) => {
+        typed.push(String(text));
+        return { ok: true, typed: String(text).length, failed: 0, skipped: '', target: 'CRI Magazzino' };
+      },
+    });
+    const ports = await app.listen();
+    base = `http://127.0.0.1:${ports.httpPort}`;
+  });
+
+  after(async () => {
+    if (app) await app.close();
+    try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  });
+
+  it('con %%SpecCode10 il codice viene digitato subito al PC e non finisce in MEMORIA', async () => {
+    const mode = await scan(base, '%%SpecCode10');
+    assert.equal(mode.json.data.ok, true);
+    const r = await scan(base, '8055136822059**Vspe**');
+    assert.equal(r.json.data.realtime, true);
+    assert.equal(r.json.state.records.length, 0);
+    assert.equal(typed.length, 1);
+    assert.match(typed[0], /^8055136822059\*\*Vspe\*\*\r\n$/);
+    assert.match(r.json.data.message, /Tempo reale: codice 8055136822059 inviato al PC/);
+    const st = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(st.data.mode, 'realtime');
+    assert.equal(st.data.records.length, 0);
+
+    await scan(base, '%%SpecCode11');
+    const r2 = await scan(base, '80725497');
+    assert.equal(r2.json.data.realtime, false);
+    assert.equal(r2.json.state.records.length, 1);
+    assert.equal(typed.length, 1);
   });
 });
 
