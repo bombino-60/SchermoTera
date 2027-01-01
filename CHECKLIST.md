@@ -55,7 +55,11 @@ Spunta `[x]` man mano.
 
 ## 5. MEMORIA e dettaglio articolo
 - [ ] Ogni riga mostra quantità, codice, eventuale descrizione, data/ora, lotto/scadenza/foto.
-- [ ] Toccando una riga si apre il **Dettaglio codice**.
+- [ ] Quando si acquisisce un nuovo codice, sotto la riga compare subito la **finestra grigia di riepilogo** (dati non editabili): Ref., Quantità, Lotto, Data produzione, Data scadenza, Foto Presente SI/NO.
+- [ ] Nella finestra grigia il pulsante **Modifica** apre la pagina di modifica (dettaglio codice) con tutti i campi editabili.
+- [ ] Dopo il salvataggio la finestra grigia mostra i dati aggiornati.
+- [ ] Toccando una riga già in MEMORIA si apre/chiude la finestra grigia di riepilogo (non apre direttamente la modifica).
+- [ ] Toccando di nuovo la stessa riga o un'altra riga la finestra grigia si chiude/aperta correttamente.
 - [ ] Il **Codice decodificato** è modificabile per correggere il codice rilevato; sotto c'è il campo **Ref.**.
 - [ ] Il **Ref.** viene trasmesso a CRI Magazzino (marcatore `{R:...}`): in **Scarico pistola** compare nella colonna **Ref** dell'anteprima ed è modificabile/salvato nell'articolo alla registrazione; in **Inventario** aggiorna il Ref dell'articolo importato.
 - [ ] La riga ridondante "Codice" sotto Lotto e date è stata rimossa.

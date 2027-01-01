@@ -162,6 +162,32 @@ body {
 }
 .mem-del:active { background: rgba(248,113,113,.12); }
 
+/* Riepilogo sintetico grigio (dati non editabili) sotto la riga in MEMORIA */
+.mem-summary {
+  background: #a8a8aa;
+  color: #111827;
+  border: 1px solid #8f9299;
+  border-radius: 4px;
+  margin: -2px 2px 4px;
+  padding: 14px 16px 8px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25);
+}
+.mem-summary-lines { display: flex; flex-direction: column; gap: 3px; max-width: 260px; }
+.summary-line { display: flex; align-items: flex-end; gap: 5px; font-size: 13px; line-height: 1.45; }
+.summary-label { flex: none; color: #111827; white-space: nowrap; }
+.summary-value {
+  flex: 1; min-width: 38px; min-height: 18px; padding: 0 4px 1px;
+  border-bottom: 1px solid #4b5563; color: #111827; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mem-summary-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.summary-edit-btn {
+  border: 0; background: transparent; color: #1f2937; font-family: inherit;
+  font-size: 14px; font-weight: 700; padding: 6px 8px; border-radius: 6px; cursor: pointer;
+}
+.summary-edit-btn:hover { background: rgba(0, 0, 0, .08); }
+.summary-edit-btn:active { background: rgba(0, 0, 0, .16); }
+
 .history-panel { padding: 12px; }
 .history-head { cursor: pointer; }
 .history-head .chevron { color: var(--orange); font-size: 12px; }

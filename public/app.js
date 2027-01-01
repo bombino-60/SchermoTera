@@ -6,6 +6,8 @@
   let toastTimer = null;
   let es = null;
   let controlsCollapsed = false;
+  let summaryRecordId = null;
+  let lastKnownMaxId = null;
   const CONTROLS_COLLAPSED_KEY = 'schermotera.controlsCollapsed';
 
   const FORMAT_LABELS = {
@@ -78,6 +80,19 @@
 
   function setState(next) {
     if (!next) return;
+    const records = Array.isArray(next.records) ? next.records : [];
+    const maxId = records.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
+    if (lastKnownMaxId === null) {
+      // Primo caricamento: non aprire riepiloghi per righe gia' presenti.
+      lastKnownMaxId = maxId;
+    } else if (maxId > lastKnownMaxId) {
+      // Nuovo codice acquisito: mostra subito il riepilogo sintetico della riga appena arrivata.
+      summaryRecordId = maxId;
+      lastKnownMaxId = maxId;
+    }
+    if (summaryRecordId !== null && !records.some((r) => r.id === summaryRecordId)) {
+      summaryRecordId = null;
+    }
     state = next;
     renderHeader();
     renderMemory();
@@ -216,9 +231,57 @@
       });
       row.appendChild(del);
 
-      row.addEventListener('click', () => openDetail(r));
+      row.addEventListener('click', () => {
+        summaryRecordId = summaryRecordId === r.id ? null : r.id;
+        renderMemory();
+      });
       list.appendChild(row);
+      if (summaryRecordId === r.id) list.appendChild(buildSummaryPanel(r));
     }
+  }
+
+  function buildSummaryPanel(record) {
+    const panel = document.createElement('div');
+    panel.className = 'mem-summary';
+    panel.dataset.id = String(record.id);
+    const lines = document.createElement('div');
+    lines.className = 'mem-summary-lines';
+    const rows = [
+      ['Ref.', record.refCode || ''],
+      ['Quantità', String(record.quantity ?? 1)],
+      ['Lotto', record.lotCode || ''],
+      ['Data produzione', record.productionDate ? fmtDate(record.productionDate) : ''],
+      ['Data di scadenza', record.expiryDate ? fmtDate(record.expiryDate) : ''],
+      ['Foto Presente', record.hasPhoto ? 'SI' : 'NO'],
+    ];
+    for (const [label, value] of rows) {
+      const line = document.createElement('div');
+      line.className = 'summary-line';
+      const l = document.createElement('span');
+      l.className = 'summary-label';
+      l.textContent = `${label}:`;
+      const v = document.createElement('span');
+      v.className = 'summary-value';
+      v.textContent = value;
+      line.appendChild(l);
+      line.appendChild(v);
+      lines.appendChild(line);
+    }
+    panel.appendChild(lines);
+    const actions = document.createElement('div');
+    actions.className = 'mem-summary-actions';
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'summary-edit-btn';
+    editBtn.textContent = 'Modifica';
+    editBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const fresh = (state?.records || []).find((x) => x.id === record.id) || record;
+      openDetail(fresh);
+    });
+    actions.appendChild(editBtn);
+    panel.appendChild(actions);
+    return panel;
   }
 
   function renderHistory() {
