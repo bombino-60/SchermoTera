@@ -297,8 +297,8 @@
     const idx = records.findIndex((r) => r.id === record.id);
     const pos = idx >= 0 ? records.length - idx : 1;
     $('detailTitle').textContent = `Dettaglio codice · MEMORIA ${pad2(pos)}`;
-    $('detailRaw').textContent = record.raw || record.code || '-';
-    $('detailCode').textContent = record.code || record.raw || '-';
+    $('detailRaw').value = record.raw || record.code || '';
+    $('detailRef').value = record.refCode || '';
     $('detailLot').value = record.lotCode || '';
     $('detailProduction').value = record.productionDate || '';
     $('detailExpiry').value = record.expiryDate || '';
@@ -328,7 +328,15 @@
       $('detailQty').focus();
       return;
     }
+    const rawCode = String($('detailRaw').value || '').trim();
+    if (!rawCode) {
+      showToast('Codice decodificato non valido.');
+      $('detailRaw').focus();
+      return;
+    }
     const patch = {
+      raw: rawCode,
+      refCode: $('detailRef').value,
       quantity: qty,
       description: $('detailDescription').value,
       lotCode: $('detailLot').value,

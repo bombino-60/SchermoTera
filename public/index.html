@@ -71,13 +71,16 @@
       <div class="detail-title" id="detailTitle">Dettaglio codice</div>
       <div class="detail-scroll">
         <div class="section-title">CODICE DECODIFICATO</div>
-        <div class="decoded-box mono" id="detailRaw">-</div>
+        <input class="decoded-box decoded-input mono" id="detailRaw" type="text" maxlength="2048"
+               autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off"
+               aria-label="Codice rilevato modificabile" />
+        <label class="form-row ref-row">
+          <span class="form-label">Ref.</span>
+          <input class="field-input mono" id="detailRef" type="text" maxlength="80"
+                 autocapitalize="characters" autocomplete="off" />
+        </label>
 
         <div class="section-title">LOTTO E DATE</div>
-        <div class="form-row readonly-row" id="detailCodeRow">
-          <span class="form-label">Codice</span>
-          <span class="readonly-value mono" id="detailCode">-</span>
-        </div>
         <label class="form-row">
           <span class="form-label">Lotto</span>
           <input class="field-input mono" id="detailLot" type="text" maxlength="40" autocapitalize="characters" autocomplete="off" />

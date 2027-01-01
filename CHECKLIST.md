@@ -41,6 +41,8 @@ Spunta `[x]` man mano.
 ## 5. MEMORIA e dettaglio articolo
 - [ ] Ogni riga mostra quantità, codice, eventuale descrizione, data/ora, lotto/scadenza/foto.
 - [ ] Toccando una riga si apre il **Dettaglio codice**.
+- [ ] Il **Codice decodificato** è modificabile per correggere il codice rilevato; sotto c'è il campo **Ref.**.
+- [ ] La riga ridondante "Codice" sotto Lotto e date è stata rimossa.
 - [ ] Nel dettaglio si possono modificare **Quantità** (1–999999), **Descrizione** (max 200), **Lotto**, **Data di produzione**, **Data di scadenza**.
 - [ ] **SALVA** salva le modifiche e le ritrovi riaprendo il dettaglio.
 - [ ] **Scatta foto** apre la fotocamera del telefono e mostra l'anteprima.

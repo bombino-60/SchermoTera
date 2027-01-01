@@ -872,7 +872,7 @@ export function createSchermoTeraApp(options = {}) {
         try {
           const body = await readJson(req, 4 * 1024 * 1024);
           const patch = {};
-          for (const k of ['description', 'quantity', 'lotCode', 'productionDate', 'expiryDate']) {
+          for (const k of ['raw', 'refCode', 'description', 'quantity', 'lotCode', 'productionDate', 'expiryDate']) {
             if (Object.prototype.hasOwnProperty.call(body, k)) patch[k] = body[k];
           }
           const result = core.updateRecord(id, patch);

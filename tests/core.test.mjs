@@ -88,6 +88,29 @@ describe('SchermoTera core: elaborazione codici come TeraD5100e', () => {
     assert.equal(unknown.ok, false);
   });
 
+  it('dettaglio: Ref. e codice rilevato modificabili per correzione', () => {
+    const core = new TeraCore();
+    const out = core.processInput('43243**Articolo test**');
+    const upd = core.updateRecord(out.record.id, {
+      raw: '43245', refCode: 'REF-001', description: 'Articolo test', quantity: 3,
+      lotCode: 'L1', productionDate: '2025-01-02', expiryDate: '2028-12-31',
+    });
+    assert.equal(upd.ok, true);
+    assert.equal(upd.record.raw, '43245');
+    assert.equal(upd.record.code, '43245');
+    assert.equal(upd.record.productKey, '43245');
+    assert.equal(upd.record.refCode, 'REF-001');
+    assert.equal(upd.record.description, 'Articolo test');
+    assert.equal(upd.record.quantity, 3);
+    assert.equal(core.updateRecord(out.record.id, { raw: '   ' }).ok, false);
+    const saved = JSON.parse(JSON.stringify(core.serialize()));
+    const core2 = new TeraCore(saved);
+    const rec = core2.snapshot().records[0];
+    assert.equal(rec.raw, '43245');
+    assert.equal(rec.refCode, 'REF-001');
+    assert.equal(rec.description, 'Articolo test');
+  });
+
   it('tempo reale: il codice non entra in MEMORIA e produce il wire da digitare subito al PC', () => {
     const core = new TeraCore();
     core.processInput('%%SpecCode10');
