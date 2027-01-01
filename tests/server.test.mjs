@@ -100,6 +100,7 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.match(html, /TeraD5100e|Tera<\/span>/);
     assert.match(html, /MEMORIA/);
     assert.match(html, /manualInput/);
+    assert.match(html, /autofocus/);
     assert.match(html, /class="action-btn blue" id="inventoryBtn"/);
     assert.match(html, /class="action-btn red" id="clearBtn"/);
     assert.match(html, /class="action-btn green wide" id="pistolBtn"/);

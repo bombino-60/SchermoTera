@@ -31,6 +31,7 @@ Spunta `[x]` man mano.
 - [ ] Se SchermoTera viene chiuso, l'helper HID si chiude da solo (nessun hook orfano).
 
 ## 4. Inserimento manuale (test senza pistola)
+- [ ] All'apertura della pagina il cursore va **subito nel campo Invia codice a mano** (input già attivo, tastiera pronta).
 - [ ] Nel campo **Invia codice a mano (test)** un codice EAN (es. `8055136822059`) viene acquisito e crea una riga in MEMORIA.
 - [ ] `8055136822059**Vspe**` imposta la descrizione `Vspe`.
 - [ ] `8055136822059{L:LOT1|P:240128|S:290101}**Vspe**` imposta lotto, produzione e scadenza.

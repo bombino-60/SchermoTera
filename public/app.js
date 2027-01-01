@@ -581,14 +581,25 @@
     es.onerror = () => { $('ledDot').classList.add('warn'); };
   }
 
+  function focusManualInput() {
+    const input = $('manualInput');
+    if (!input) return;
+    try { input.focus({ preventScroll: true }); } catch { try { input.focus(); } catch { /* ignore */ } }
+  }
+
   async function init() {
     bindEvents();
+    // Cursore subito nel campo di inserimento codice all'apertura della pagina.
+    focusManualInput();
+    requestAnimationFrame(focusManualInput);
+    setTimeout(focusManualInput, 150);
     try {
       const res = await api('/api/state');
       setState(res.data);
     } catch {
       showToast('Server SchermoTera non raggiungibile.');
     }
+    focusManualInput();
     connectEvents();
   }
 
