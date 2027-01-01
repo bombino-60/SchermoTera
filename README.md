@@ -40,10 +40,13 @@ Nella card **Invia codice a mano (test)** inserisci un codice e premi **Invia**.
 
 Toccando una riga in **MEMORIA** si apre il dettaglio: puoi modificare **Quantità**, **Descrizione articolo**, **Lotto**, **Data di produzione**, **Data di scadenza**, scattare/caricare la **Foto prodotto** (fotocamera del cellulare) e rimuoverla con la X.
 
-- **Invia al PC**: agisce come la pistola, cioè un **simulatore di tastiera HID**: digita le righe di MEMORIA (codice + metadati lotto/date + descrizione) tramite `dist/SchermoTera-Type.exe` (`SendInput` di Windows, stesso principio di `TeraD5100-Ricevitore.exe`), terminando ogni riga con Invio. Prima di digitare, l'exe **porta in primo piano la finestra aperta di CRI Magazzino** (processo `CRI Magazzino`, qualunque pagina/dialogo sia aperta: scarico, inventario, riconciliazione, ecc.) e digita nel campo attivo di quella pagina; se Magazzino non è aperto usa la finestra attiva. La lista viene anche salvata in `data/outbox/tera-list-AAAAMMGG-HHMMSS.txt`. Se l'exe non è presente, ricompilalo con `powershell -ExecutionPolicy Bypass -File scripts\build-typer.ps1`. Processo bersaglio alternativo: `SCHERMOTERA_TARGET_PROCESS=...` (vuoto per non cambiare finestra).
-- **Tempo reale (`%%SpecCode10`)**: come l'app TeraD5100e, ogni codice letto viene inviato **subito** al PC come tastiera HID (nella pagina Magazzino aperta) e non viene aggiunto alla MEMORIA; `%%SpecCode11` torna alla modalità Memorizzazione. Utile per inventario/riconciliazione/scarico: si inquadra e il codice entra direttamente nella pagina aperta. In MEMORIA restano solo cronologia e comandi.
-- **Foto prodotto**: come l'app TeraD5100e, dopo **Invia al PC** le foto dei codici in MEMORIA vengono inviate a **CRI Magazzino** via `POST /api/tera-photo` con `name` vuoto: Magazzino aggiorna la foto **solo se l'articolo esiste già** e non apre mai la maschera "Nuovo articolo" (nessuna creazione forzata di nuovi articoli). Cerca il server in locale sulle porte `48900-48909` (`GET /api/ping` con `app: "cri-magazzino"`; host alternativo con `SCHERMOTERA_MAGAZZINO_HOST`). Se un articolo ha già una foto in Magazzino viene chiesta conferma per **sovrascriverle tutte**; se Magazzino non è raggiungibile le foto restano salvate in SchermoTera. Si può anche inviare solo la sincronizzazione foto con `POST /api/photos/sync` (`{ "overwrite": true }`).
-- **Cancella memoria**: svuota MEMORIA e cancella le foto collegate.
+I pulsanti in alto sono tre: sopra **Inventario** e **Cancella** (piccoli, blu), sotto **Scarica pistola** (largo, blu).
+
+- **Inventario**: invia la lista codici (MEMORIA, una riga per codice con descrizione/lotto/date) all'**ultimo inventario ancora aperto** in CRI Magazzino; se non c'è nessuna sessione aperta ne apre una nuova ("Inventario pistola ...") e importa subito i codici conteggiandoli. CRI Magazzino porta la finestra sulla sessione aggiornata. È un ponte locale (`POST /api/schermotera/inventory` su Magazzino, solo localhost): la logica di conteggio resta tutta in Magazzino.
+- **Scarica pistola**: invia la lista codici alla **finestra centrale della pagina "Scarico pistola"** di CRI Magazzino (campo "Coda codici dalla pistola"); Magazzino apre/naviga alla pagina e incolla il testo, senza digitazione tastiera. Ponte locale: `POST /api/schermotera/pistol-text`.
+- **Cancella**: svuota MEMORIA e cancella le foto collegate.
+- **Tempo reale (`%%SpecCode10`)**: come l'app TeraD5100e, ogni codice letto viene inviato **subito** al PC come tastiera HID e non viene aggiunto alla MEMORIA; `%%SpecCode11` torna alla modalità Memorizzazione. Il comando `%%SpecCode16` / `POST /api/upload` mantiene il vecchio invio come tastiera HID (`dist/SchermoTera-Type.exe`, con focus su CRI Magazzino).
+- **Foto prodotto**: dopo **Inventario** / **Scarica pistola** le foto dei codici in MEMORIA vengono inviate a **CRI Magazzino** via `POST /api/tera-photo` con `name` vuoto: Magazzino aggiorna la foto **solo se l'articolo esiste già** e non apre mai la maschera "Nuovo articolo". Cerca Magazzino in locale sulle porte `48900-48909` (`GET /api/ping` con `app: "cri-magazzino"`; host alternativo con `SCHERMOTERA_MAGAZZINO_HOST`). Se un articolo ha già una foto viene chiesta conferma per **sovrascriverle tutte**; se Magazzino non è raggiungibile le foto restano salvate in SchermoTera. Sincronizzazione manuale: `POST /api/photos/sync` (`{ "overwrite": true }`).
 
 ## Ascolto della pistola fisica
 
@@ -89,7 +92,9 @@ La pagina si aggiorna in tempo reale con Server-Sent Events (`/api/events`).
 | DELETE | `/api/records/:id` | Rimuove riga |
 | POST/DELETE/GET | `/api/records/:id/photo` | Foto prodotto (JPEG data URL) |
 | GET | `/api/photo/:id` | Immagine JPEG |
-| POST | `/api/upload` | Invia al PC (file in `data/outbox`) |
+| POST | `/api/upload` | Vecchio invio come tastiera HID (file in `data/outbox`) |
+| POST | `/api/send/inventory` | Invia la lista all'ultimo inventario aperto o ne apre uno in CRI Magazzino |
+| POST | `/api/send/pistol` | Invia la lista alla finestra centrale di "Scarico pistola" in CRI Magazzino |
 | POST | `/api/memory/clear` | Cancella memoria e foto |
 | POST | `/api/photos/sync` | Invia le foto in MEMORIA a CRI Magazzino (`{ "overwrite": true }` per sostituire) |
 | POST | `/api/hid/status` | Heartbeat e statistiche dell'helper di cattura HID globale |

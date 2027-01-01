@@ -209,6 +209,7 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
   let magPort;
   let magServer;
   const received = [];
+  const schermoReceived = [];
   let existing = true;
 
   before(async () => {
@@ -221,6 +222,26 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
           const body = JSON.stringify({ ok: true, app: 'cri-magazzino', name: 'Magazzino Test' });
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(body);
+          return;
+        }
+        if (req.method === 'POST' && req.url === '/api/schermotera/pistol-text') {
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          schermoReceived.push({ target: 'pistol', text: body.text });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, data: { sent: true } }));
+          return;
+        }
+        if (req.method === 'POST' && req.url === '/api/schermotera/inventory') {
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          schermoReceived.push({ target: 'inventory', text: body.text });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            ok: true,
+            data: {
+              sessionId: 7, sessionCode: 'INV-2027-0007', sessionTitle: 'Inventario test', created: true,
+              result: { updatedItems: 1, totalUnits: 2, ignoredCodes: 0 },
+            },
+          }));
           return;
         }
         if (req.method === 'POST' && req.url === '/api/tera-photo') {
@@ -294,6 +315,27 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
     assert.equal(received.length, 2);
     assert.equal(received[1].overwrite, true);
     assert.match(owJson.message, /Foto inviate: 1/);
+  });
+
+  it('pulsanti Inventario e Scarica pistola inviano la lista a Magazzino', async () => {
+    await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    await scan(base, '8055136822059**Vspe**');
+    await scan(base, '899989657');
+    schermoReceived.length = 0;
+    const inv = await fetch(`${base}/api/send/inventory`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(inv.status, 200);
+    const invJson = await inv.json();
+    assert.match(invJson.data.message, /Nuovo inventario aperto INV-2027-0007/);
+    assert.match(invJson.data.message, /1 articoli conteggiati, 2 pezzi/);
+    assert.equal(schermoReceived[0].target, 'inventory');
+    assert.equal(schermoReceived[0].text, '8055136822059**Vspe**\n899989657');
+
+    const pis = await fetch(`${base}/api/send/pistol`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(pis.status, 200);
+    const pisJson = await pis.json();
+    assert.match(pisJson.data.message, /Scarico pistola/);
+    assert.equal(schermoReceived[1].target, 'pistol');
+    assert.equal(schermoReceived[1].text, '8055136822059**Vspe**\n899989657');
   });
 
   it('senza foto la sincronizzazione non chiama Magazzino', async () => {

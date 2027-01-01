@@ -456,19 +456,22 @@
     }
   }
 
-  async function uploadToPc() {
-    const btn = $('uploadBtn');
+  async function sendToMagazzino(target, btn) {
+    if (!state || !state.records || state.records.length === 0) {
+      showToast('Memoria vuota: nessun codice da inviare.');
+      return;
+    }
     btn.disabled = true;
     try {
-      const res = await api('/api/upload', { method: 'POST', body: '{}' });
+      const res = await api(`/api/send/${target}`, { method: 'POST', body: '{}' });
       setState(res.state);
       const out = res.data || {};
-      let msg = out.message || (out.fileName ? `Lista inviata al PC (${out.fileName}).` : 'Lista inviata al PC.');
-      showToast(msg, 5000);
+      const msg = out.message || 'Invio completato.';
+      showToast(msg, 5500);
       const after = await confirmOverwritePhotos(out);
       if (after && after !== msg) showToast(after, 5000);
     } catch (err) {
-      showToast(err.message || 'Invio al PC non riuscito.');
+      showToast(err.message || 'Invio non riuscito.', 5500);
     } finally {
       btn.disabled = false;
     }
@@ -493,7 +496,8 @@
 
   function bindEvents() {
     $('manualForm').addEventListener('submit', submitManual);
-    $('uploadBtn').addEventListener('click', uploadToPc);
+    $('inventoryBtn').addEventListener('click', () => { void sendToMagazzino('inventory', $('inventoryBtn')); });
+    $('pistolBtn').addEventListener('click', () => { void sendToMagazzino('pistol', $('pistolBtn')); });
     $('clearBtn').addEventListener('click', clearMemory);
     $('historyHead').addEventListener('click', () => {
       historyOpen = !historyOpen;

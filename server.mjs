@@ -313,6 +313,77 @@ export function createSchermoTeraApp(options = {}) {
     return null;
   }
 
+  async function postMagazzinoJson(srv, apiPath, payload, timeoutMs = 45000) {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`http://${srv.host}:${srv.port}${apiPath}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      let json = null;
+      try { json = await res.json(); } catch { json = null; }
+      return { status: res.status, json };
+    } catch (err) {
+      return { status: 0, json: null, error: err && err.message ? err.message : 'connessione non riuscita' };
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  async function sendCodesToMagazzino(target) {
+    const lines = core.buildSendLines();
+    if (!lines.length) {
+      return { ok: false, status: 400, message: 'Memoria vuota: nessun codice da inviare.' };
+    }
+    const text = lines.map((l) => l.replace(/\r?\n$/, '')).join('\n');
+    const srv = await findMagazzinoServer();
+    if (!srv) {
+      return {
+        ok: false, status: 502,
+        message: 'CRI Magazzino non raggiungibile: apri CRI Magazzino sul PC e riprova.',
+      };
+    }
+    const apiPath = target === 'inventory' ? '/api/schermotera/inventory' : '/api/schermotera/pistol-text';
+    const r = await postMagazzinoJson(srv, apiPath, { text });
+    const json = r.json || {};
+    if (r.status === 404) {
+      return {
+        ok: false, status: 502,
+        message: 'CRI Magazzino non aggiornato: aggiorna CRI Magazzino per usare questo pulsante.',
+      };
+    }
+    if (r.status === 423 || json.code === 'SESSION_LOCKED') {
+      return { ok: false, status: 423, message: json.message || 'CRI Magazzino è bloccato o in login sul PC. Sbloccalo e riprova.' };
+    }
+    if (r.status < 200 || r.status >= 300 || json.ok === false) {
+      return { ok: false, status: 422, message: String(json.message || r.error || `Errore Magazzino (HTTP ${r.status}).`) };
+    }
+    const file = writeOutbox(lines);
+    let message;
+    let magazzino = null;
+    if (target === 'inventory') {
+      const d = json.data || {};
+      const res = d.result || {};
+      const ignored = Number(res.ignoredCodes) || 0;
+      const prefix = d.created ? 'Nuovo inventario aperto' : "Inviato all'inventario aperto";
+      message = `${prefix}${d.sessionCode ? ` ${d.sessionCode}` : ''}: ${Number(res.updatedItems) || 0} articoli conteggiati, ${Number(res.totalUnits) || 0} pezzi${ignored > 0 ? `, ${ignored} codici ignorati` : ''}.`;
+      magazzino = { sessionId: d.sessionId, sessionCode: d.sessionCode, created: Boolean(d.created), result: res };
+    } else {
+      message = `Lista inviata alla finestra di Scarico pistola (${lines.length} ${lines.length === 1 ? 'riga' : 'righe'}).`;
+      magazzino = { sent: true };
+    }
+    const photoSync = await syncPhotosToMagazzino(false);
+    const suffix = photoSyncSuffix(photoSync);
+    if (suffix) message += suffix;
+    return {
+      ok: true,
+      data: { target, sent: lines.length, text, fileName: file.fileName, magazzino, photoSync, message },
+    };
+  }
+
   async function postPhotoToMagazzino(srv, payload) {
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), 20000);
@@ -566,6 +637,21 @@ export function createSchermoTeraApp(options = {}) {
         sendJson(res, 200, { ok: true, data: outcome, state: statePayload() });
       } catch (err) {
         sendJson(res, err.status || 500, { ok: false, message: err.message || 'Errore.' });
+      }
+      return;
+    }
+
+    if (method === 'POST' && (pathname === '/api/send/inventory' || pathname === '/api/send/pistol')) {
+      try {
+        const target = pathname === '/api/send/inventory' ? 'inventory' : 'pistol';
+        const result = await sendCodesToMagazzino(target);
+        if (!result.ok) {
+          sendJson(res, result.status || 400, { ok: false, message: result.message });
+          return;
+        }
+        sendJson(res, 200, { ok: true, data: result.data, state: statePayload() });
+      } catch (err) {
+        sendJson(res, 500, { ok: false, message: err.message || 'Errore.' });
       }
       return;
     }
