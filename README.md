@@ -48,7 +48,7 @@ Nella card **Invia codice a mano (test)** inserisci un codice e premi **Invia**.
 
 Toccando una riga in **MEMORIA** si apre il dettaglio: puoi modificare **Quantità**, **Descrizione articolo**, **Lotto**, **Data di produzione**, **Data di scadenza**, scattare/caricare la **Foto prodotto** (fotocamera del cellulare) e rimuoverla con la X.
 
-I pulsanti in alto sono tre: sopra **Inventario** e **Cancella** (piccoli, blu), sotto **Scarica pistola** (largo, blu).
+I pulsanti in alto sono tre: sopra **Inventario** (piccolo, **blu**) e **Cancella** (piccolo, **rosso**), sotto **Scarica pistola** (largo, **verde**).
 
 - **Inventario**: invia la lista codici (MEMORIA, una riga per codice con descrizione/lotto/date) all'**ultimo inventario ancora aperto** in CRI Magazzino; se non c'è nessuna sessione aperta ne apre una nuova ("Inventario pistola ...") e importa subito i codici conteggiandoli. CRI Magazzino porta la finestra sulla sessione aggiornata. È un ponte locale (`POST /api/schermotera/inventory` su Magazzino, solo localhost): la logica di conteggio resta tutta in Magazzino.
 - **Scarica pistola**: invia la lista codici alla **finestra centrale della pagina "Scarico pistola"** di CRI Magazzino (campo "Coda codici dalla pistola"); Magazzino apre/naviga alla pagina e incolla il testo, senza digitazione tastiera. Ponte locale: `POST /api/schermotera/pistol-text`.
@@ -107,6 +107,10 @@ La pagina si aggiorna in tempo reale con Server-Sent Events (`/api/events`).
 | POST | `/api/memory/clear` | Cancella memoria e foto |
 | POST | `/api/photos/sync` | Invia le foto in MEMORIA a CRI Magazzino (`{ "overwrite": true }` per sostituire) |
 | POST | `/api/hid/status` | Heartbeat e statistiche dell'helper di cattura HID globale |
+
+## Checklist di verifica
+
+Vedi **`CHECKLIST.md`** per l'elenco completo dei punti da verificare (colori, luce stato, cattura HID, MEMORIA, pulsanti Inventario / Scarica pistola / Cancella, foto, integrazione Magazzino, standalone).
 
 ## Test
 

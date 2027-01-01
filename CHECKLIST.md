@@ -1,0 +1,97 @@
+# Checklist di verifica SchermoTera
+
+Usa questa lista per controllare che l'applicazione faccia tutto quello che deve.
+Spunta `[x]` man mano.
+
+## 1. Layout e colori dei pulsanti
+- [ ] Sopra ci sono **due pulsanti piccoli affiancati**: **Inventario** e **Cancella**.
+- [ ] Sotto c'è **un pulsante largo quanto i due**: **Scarica pistola**.
+- [ ] **Inventario** è **blu**.
+- [ ] **Cancella** è **rosso**.
+- [ ] **Scarica pistola** è **verde**.
+- [ ] I pulsanti hanno aspetto realistico (gradiente, ombra, effetto premuto).
+
+## 2. Luce di stato in alto
+- [ ] Con **CRI Magazzino spento/non rilevato** la luce è **gialla**.
+- [ ] Con **CRI Magazzino acceso ma bloccato/in login** la luce è **gialla**.
+- [ ] Con **CRI Magazzino acceso e sbloccato/pronto** la luce è **verde**.
+- [ ] La luce cambia da sola entro pochi secondi (circa 2 s), senza ricaricare la pagina.
+- [ ] Nel menu ☰ compare lo stato esteso di Magazzino (pronto / bloccato / non rilevato).
+
+## 3. Cattura pistola USB in modalità HID (tastiera)
+- [ ] Con SchermoTera avviato, una scansione della pistola viene intercettata **senza aprire pagine sul PC**.
+- [ ] Il codice **non viene digitato** nell'altra applicazione aperta (es. Blocco note, browser, Magazzino).
+- [ ] Il codice compare in **MEMORIA** nella pagina del telefono e nella **CRONOLOGIA**.
+- [ ] La **tastiera umana** del PC continua a funzionare normalmente (lettere, Invio, scorciatoie).
+- [ ] Tasti tenuti premuti/auto-repeat non vengono scambiati per scansioni.
+- [ ] La riga **Cattura HID USB attiva** è verde e mostra il numero di codici catturati.
+- [ ] Se SchermoTera viene chiuso, l'helper HID si chiude da solo (nessun hook orfano).
+
+## 4. Inserimento manuale (test senza pistola)
+- [ ] Nel campo **Invia codice a mano (test)** un codice EAN (es. `8055136822059`) viene acquisito e crea una riga in MEMORIA.
+- [ ] `8055136822059**Vspe**` imposta la descrizione `Vspe`.
+- [ ] `8055136822059{L:LOT1|P:240128|S:290101}**Vspe**` imposta lotto, produzione e scadenza.
+- [ ] Un codice GS1/Data Matrix viene letto con GTIN, lotto, date e quantità (AI 37/30).
+- [ ] I comandi Tera funzionano: `%%SpecCode11` Memorizzazione, `%%SpecCode10` Tempo reale, `%%SpecCode17` Record totali, `%%SpecCode18` Cancella memoria.
+
+## 5. MEMORIA e dettaglio articolo
+- [ ] Ogni riga mostra quantità, codice, eventuale descrizione, data/ora, lotto/scadenza/foto.
+- [ ] Toccando una riga si apre il **Dettaglio codice**.
+- [ ] Nel dettaglio si possono modificare **Quantità** (1–999999), **Descrizione** (max 200), **Lotto**, **Data di produzione**, **Data di scadenza**.
+- [ ] **SALVA** salva le modifiche e le ritrovi riaprendo il dettaglio.
+- [ ] **Scatta foto** apre la fotocamera del telefono e mostra l'anteprima.
+- [ ] La **X** rimuove la foto prodotto.
+- [ ] La **X** sulla riga in MEMORIA rimuove solo quella riga (e la sua foto).
+- [ ] La MEMORIA e le foto restano dopo la chiusura/riavvio di SchermoTera.
+
+## 6. Pulsante **Inventario** (blu)
+- [ ] Con MEMORIA vuota mostra “Memoria vuota: nessun codice da inviare”.
+- [ ] Con CRI Magazzino spento/bloccato mostra un errore chiaro e non perde i codici.
+- [ ] Con Magazzino pronto e **nessun inventario aperto**: apre una nuova sessione (“Inventario pistola …”) e importa i codici conteggiandoli.
+- [ ] Con Magazzino pronto e **un inventario già aperto**: invia i codici a **quell'ultimo inventario aperto** (senza crearne un altro).
+- [ ] CRI Magazzino si porta sulla pagina della sessione e mostra gli articoli conteggiati.
+- [ ] Il messaggio di esito indica sessione, articoli conteggiati, pezzi ed eventuali codici ignorati.
+- [ ] I codici restano in MEMORIA (non vengono cancellati dall'invio).
+
+## 7. Pulsante **Scarica pistola** (verde)
+- [ ] Apre/porta CRI Magazzino sulla pagina **Scarico pistola**.
+- [ ] La lista codici viene incollata nella **finestra centrale “Coda codici dalla pistola”**.
+- [ ] Le descrizioni (`**...**`), il lotto e le date vengono riportati nella lista.
+- [ ] Premendo **Elabora lista** in Magazzino, i codici vengono elaborati da Magazzino (entrata/uscita automatica).
+- [ ] Non viene forzata la creazione di nuovi articoli da SchermoTera.
+
+## 8. Pulsante **Cancella** (rosso)
+- [ ] Chiede conferma se la MEMORIA non è vuota.
+- [ ] Svuota MEMORIA, CRONOLOGIA e cancella le foto collegate.
+- [ ] La contatore MEMORIA torna a `0 / 4096`.
+
+## 9. Foto prodotto verso Magazzino
+- [ ] Per un articolo **già esistente** in Magazzino, la foto viene salvata nell'articolo dopo Inventario/Scarica pistola.
+- [ ] Se l'articolo ha già una foto, SchermoTera chiede conferma per **sovrascriverle tutte**.
+- [ ] Se l'articolo **non esiste ancora** al momento dell'invio e viene creato dopo (es. con Elabora lista), la foto viene agganciata automaticamente entro pochi secondi (retry automatico).
+- [ ] Magazzino non apre la maschera “Nuovo articolo” a causa della sola sincronizzazione foto.
+- [ ] Se Magazzino non è raggiungibile, le foto restano salvate in SchermoTera e non vanno perse.
+
+## 10. Modalità Tempo reale (`%%SpecCode10`)
+- [ ] In tempo reale il codice letto viene digitato subito al PC come tastiera HID e **non** entra in MEMORIA.
+- [ ] La luce/cronologia indicano la modalità Tempo reale.
+- [ ] `%%SpecCode11` riporta alla modalità Memorizzazione.
+
+## 11. Standalone `SchermoTera.exe`
+- [ ] Su un PC **senza Node.js installato** l'exe parte con doppio clic (runtime incluso).
+- [ ] Al primo avvio prepara il runtime in `%LOCALAPPDATA%\SchermoTera\runtime` (pochi secondi).
+- [ ] I dati sono in `%LOCALAPPDATA%\SchermoTera\data` e restano dopo la chiusura/riavvio.
+- [ ] Spostando `SchermoTera.exe` in un'altra cartella funziona ancora.
+- [ ] Se SchermoTera è **già in esecuzione**, mostra un messaggio chiaro e non va in crash.
+- [ ] Se la porta **51800** è occupata da un altro programma, sceglie automaticamente una porta libera (51801, …) e stampa l'indirizzo corretto.
+- [ ] Al primo avvio Windows Firewall: consentire `node.exe` sulle reti private per aprire la pagina dal telefono.
+
+## 12. Integrazione con CRI Magazzino
+- [ ] Il PC ha CRI Magazzino **aggiornato** (con il ponte locale SchermoTera) aperto e sbloccato.
+- [ ] Il telefono e il PC sono sulla **stessa rete Wi-Fi**.
+- [ ] La pagina del telefono si aggiorna in tempo reale (nessun refresh manuale necessario).
+- [ ] Il pulsante **Invia codice a mano** aggiorna subito MEMORIA e CRONOLOGIA.
+
+## Test automatici
+- [ ] `npm test` → tutti i test superati (17/17).
+- [ ] `dist\SchermoTera-HidCapture.exe --selftest` → tutti i controlli HID `ok: true`.
