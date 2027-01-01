@@ -4,6 +4,12 @@
 
 Ultimo eseguibile standalone: **https://github.com/bombino-60/SchermoTera/releases/latest**
 
+Video guida (installazione e uso): **https://github.com/bombino-60/SchermoTera/releases/download/v1.0.17/SchermoTera-Guida.mp4**
+
+FAQ e soluzione dei problemi più comuni: **`FAQ.md`**
+
+Problemi comuni in breve: se il telefono non apre la pagina controlla stessa Wi‑Fi, IP in **Menu → Info** e firewall; se la luce resta gialla aggiorna/apri/sblocca CRI Magazzino sul PC; se la pistola non arriva controlla la riga **Cattura HID USB attiva** e chiudi vecchie istanze; se le foto non arrivano in Magazzino verifica che l'articolo esista già. Tutte le soluzioni dettagliate sono in `FAQ.md`.
+
 Scarica **SchermoTera.exe** e avvialo con doppio clic: e' un unico file, non richiede installazione ne' Node.js installato (il runtime e' incluso nell'exe). Funziona su Windows 10/11; alla prima apertura consenti 
 ode.exe nel firewall sulle reti private. I dati (memoria, foto, outbox) sono salvati in %LOCALAPPDATA%\SchermoTera\data; il runtime viene estratto una sola volta in %LOCALAPPDATA%\SchermoTera\runtime. Per aggiornare basta sostituire SchermoTera.exe. Per i pulsanti Inventario / Scarica pistola serve CRI Magazzino aggiornato, aperto e sbloccato sullo stesso PC.
 
