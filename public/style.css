@@ -60,13 +60,40 @@ body {
 .action-top { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .action-bottom { display: flex; }
 .action-btn {
-  min-height: 48px; border-radius: 12px; background: #1d4ed8; color: #fff;
-  border: 1px solid #2563eb; font-family: inherit; font-size: 14px; font-weight: 800;
-  line-height: 1.2; cursor: pointer; padding: 10px 12px;
+  position: relative;
+  min-height: 50px;
+  border-radius: 12px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  line-height: 1.2;
+  cursor: pointer;
+  padding: 10px 12px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-bottom-color: rgba(0, 0, 0, .38);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .42), 0 5px 12px rgba(0, 0, 0, .30), inset 0 1px 0 rgba(255, 255, 255, .28);
+  transition: transform .06s ease, box-shadow .06s ease, filter .12s ease;
 }
-.action-btn.wide { width: 100%; min-height: 58px; font-size: 15px; }
-.action-btn:active { transform: translateY(1px); background: #1e40af; }
-.action-btn:disabled { opacity: .55; }
+.action-btn.wide { width: 100%; min-height: 60px; font-size: 16px; }
+.action-btn.green {
+  background: linear-gradient(180deg, #34c759 0%, #22a447 48%, #168034 100%);
+}
+.action-btn.blue {
+  background: linear-gradient(180deg, #4b8df8 0%, #2563eb 48%, #1a48b8 100%);
+}
+.action-btn.red {
+  background: linear-gradient(180deg, #f45b5b 0%, #dc2626 48%, #a31616 100%);
+}
+.action-btn:hover { filter: brightness(1.07); }
+.action-btn:active {
+  transform: translateY(2px);
+  filter: brightness(.95);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .42), 0 2px 6px rgba(0, 0, 0, .28), inset 0 2px 4px rgba(0, 0, 0, .22);
+}
+.action-btn:disabled { opacity: .55; filter: grayscale(.15); cursor: default; transform: none; }
 .hint-line { text-align: center; color: var(--muted); font-size: 11.5px; padding: 0 4px; }
 .hid-line { text-align: center; font-size: 11px; font-weight: 600; color: var(--muted); padding: 0 4px; margin-top: -6px; }
 .hid-line.on { color: var(--green); }
