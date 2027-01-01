@@ -114,6 +114,8 @@ export function createSchermoTeraApp(options = {}) {
   let udpSocket = null;
   let actualHttpPort = null;
   let actualScannerPort = null;
+  let helperStatus = { active: false };
+  let hidChild = null;
   let log = options.log || ((...a) => console.log(...a));
   const typerExe = options.typeExe || process.env.SCHERMOTERA_TYPE_EXE || path.join(__dirname, 'dist', 'SchermoTera-Type.exe');
 
@@ -140,6 +142,11 @@ export function createSchermoTeraApp(options = {}) {
       serverTime: new Date().toISOString(),
     });
     snap.records = snap.records.map((r) => ({ ...r, hasPhoto: fs.existsSync(photoPath(r.id)) }));
+    const lastSeen = Number(helperStatus.lastSeen) || 0;
+    snap.hidCapture = {
+      ...helperStatus,
+      active: Boolean(lastSeen && Date.now() - lastSeen < 10000),
+    };
     return snap;
   }
 
@@ -540,6 +547,33 @@ export function createSchermoTeraApp(options = {}) {
       return;
     }
 
+    if (method === 'POST' && pathname === '/api/hid/status') {
+      try {
+        const body = await readJson(req, 16 * 1024);
+        const prev = helperStatus;
+        const next = {
+          active: true,
+          pid: Number(body.pid) || 0,
+          captured: Number(body.captured) || 0,
+          replayed: Number(body.replayed) || 0,
+          lastCode: String(body.lastCode || '').slice(0, 300),
+          lastAt: String(body.lastAt || '').slice(0, 40),
+          lastError: String(body.lastError || '').slice(0, 300),
+          lastSeen: Date.now(),
+        };
+        helperStatus = next;
+        // Aggiorna il cellulare solo quando cambia qualcosa di visibile (non a ogni heartbeat).
+        if (prev.pid !== next.pid || prev.captured !== next.captured || prev.lastCode !== next.lastCode
+          || Boolean(prev.active) !== true) {
+          broadcast();
+        }
+        sendJson(res, 200, { ok: true });
+      } catch (err) {
+        sendJson(res, err.status || 400, { ok: false, message: err.message || 'Errore.' });
+      }
+      return;
+    }
+
     if (method === 'POST' && pathname === '/api/photos/sync') {
       try {
         const body = await readJson(req, 64 * 1024);
@@ -808,7 +842,46 @@ export function createSchermoTeraApp(options = {}) {
     return { httpPort: actualHttpPort, scannerPort: actualScannerPort };
   }
 
+  /**
+   * Avvia l'intercettatore globale HID (SchermoTera-HidCapture.exe): cattura i codici della
+   * pistola in modalita' tastiera USB senza farli arrivare alle altre applicazioni del PC.
+   */
+  function startHidCapture() {
+    if (process.platform !== 'win32') {
+      return { ok: false, message: 'Cattura HID globale disponibile solo su Windows.' };
+    }
+    const exe = options.hidCaptureExe || process.env.SCHERMOTERA_HID_EXE
+      || path.join(__dirname, 'dist', 'SchermoTera-HidCapture.exe');
+    if (!fs.existsSync(exe)) {
+      return { ok: false, message: `Helper non trovato: ${exe}. Esegui scripts/build-hidcapture.ps1.` };
+    }
+    const httpPort = actualHttpPort || DEFAULT_HTTP_PORT;
+    const args = ['--server', `http://127.0.0.1:${httpPort}`];
+    const gap = Number(process.env.SCHERMOTERA_HID_GAP);
+    args.push('--gap', String(Number.isFinite(gap) && gap >= 12 ? Math.round(gap) : 35));
+    const minLen = Number(process.env.SCHERMOTERA_HID_MIN_LENGTH);
+    args.push('--min-length', String(Number.isFinite(minLen) && minLen >= 1 ? Math.round(minLen) : 4));
+    const prefix = process.env.SCHERMOTERA_HID_PREFIX;
+    if (prefix) args.push('--prefix', String(prefix));
+    if (process.env.SCHERMOTERA_HID_NO_TERMINATOR === '0') args.push('--no-terminator', '0');
+    try {
+      hidChild = spawn(exe, args, { stdio: 'ignore', windowsHide: true });
+      hidChild.once('exit', () => { hidChild = null; });
+      hidChild.once('error', (err) => {
+        log('[schermotera] cattura HID non avviata:', err.message);
+        hidChild = null;
+      });
+      return { ok: true, exe, pid: hidChild.pid };
+    } catch (err) {
+      return { ok: false, message: err.message || 'Avvio cattura HID non riuscito.' };
+    }
+  }
+
   async function close() {
+    if (hidChild) {
+      try { hidChild.kill(); } catch { /* ignore */ }
+      hidChild = null;
+    }
     for (const res of Array.from(sseClients)) {
       try { res.end(); } catch { /* ignore */ }
     }
@@ -838,6 +911,7 @@ export function createSchermoTeraApp(options = {}) {
     getScannerPort: () => actualScannerPort,
     getState: statePayload,
     processCode,
+    startHidCapture,
   };
 }
 
@@ -860,8 +934,15 @@ async function main() {
   console.log(`Pagina web (cellulare, stessa Wi-Fi):`);
   for (const a of addrs) console.log(`  http://${a.address}:${hp}/   (${a.name})`);
   console.log(`  http://localhost:${hp}/`);
-  console.log(`Pagina cattura HID sul PC: http://localhost:${hp}/hid`);
   console.log(`Pistola TCP: ${sp || 'non attivo'} · Discovery UDP: ${sp ? (DEFAULT_DISCOVERY_PORT) : 'off'}`);
+  const noHidCapture = process.argv.includes('--no-hid-capture') || process.env.SCHERMOTERA_HID_CAPTURE === '0';
+  if (!noHidCapture) {
+    const hid = app.startHidCapture();
+    if (hid.ok) console.log('Cattura HID globale (pistola USB tastiera): attiva — i codici non arrivano alle altre app');
+    else console.log(`Cattura HID globale non attiva: ${hid.message || 'errore'}`);
+  } else {
+    console.log('Cattura HID globale: disattivata');
+  }
   console.log('Premi CTRL+C per chiudere.');
   const shutdown = async () => {
     try { await app.close(); } catch { /* ignore */ }

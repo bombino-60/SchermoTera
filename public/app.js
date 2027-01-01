@@ -89,8 +89,12 @@
         $('serverUrls').appendChild(a);
       }
     }
+    const hc = state.hidCapture || {};
     const listen = document.createElement('div');
-    listen.textContent = `Pistola TCP: ${state.scannerPort || 'non attivo'} · Pagina HID PC: http://localhost:${state.httpPort}/hid`;
+    const hidText = hc.active
+      ? `Cattura HID globale attiva (${hc.captured || 0} codici catturati)`
+      : 'Cattura HID globale non attiva';
+    listen.textContent = `Pistola TCP: ${state.scannerPort || 'non attivo'} · ${hidText}`;
     $('serverListen').innerHTML = '';
     $('serverListen').appendChild(listen);
   }
@@ -103,6 +107,22 @@
     $('hintLine').textContent = n > 0
       ? `${n} ${n === 1 ? 'codice' : 'codici'} in memoria · in ascolto dalla pistola`
       : 'In attesa di codici dalla pistola…';
+    const hc = state.hidCapture || {};
+    const hidLine = $('hidLine');
+    if (hidLine) {
+      if (hc.active) {
+        hidLine.classList.add('on');
+        hidLine.classList.remove('off');
+        const last = hc.lastCode ? ` · ultimo: ${hc.lastCode}` : '';
+        hidLine.textContent = `Cattura HID USB attiva · ${hc.captured || 0} codici${last}`;
+      } else {
+        hidLine.classList.remove('on');
+        hidLine.classList.add('off');
+        hidLine.textContent = hc.lastError
+          ? `Cattura HID USB non attiva: ${hc.lastError}`
+          : 'Cattura HID USB non attiva';
+      }
+    }
   }
 
   function renderMemory() {

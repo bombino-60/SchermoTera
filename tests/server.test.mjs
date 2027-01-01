@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import net from 'node:net';
 import http from 'node:http';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { createSchermoTeraApp } from '../server.mjs';
 
@@ -303,5 +304,53 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
     const upJson = await up.json();
     assert.equal(upJson.data.photoSync.total, 0);
     assert.equal(received.length, 0);
+  });
+});
+
+describe('SchermoTera cattura HID globale (helper Windows)', () => {
+  let dataDir;
+  let app;
+  let base;
+
+  before(async () => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'schermotera-hid-'));
+    app = createSchermoTeraApp({
+      dataDir, httpPort: 0, scannerPort: 0, discoveryPort: 0, log: () => {}, magazzinoPort: 0,
+    });
+    const ports = await app.listen();
+    base = `http://127.0.0.1:${ports.httpPort}`;
+  });
+
+  after(async () => {
+    if (app) await app.close();
+    try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  });
+
+  it('lo stato HID globale parte non attivo e si attiva con il battito dell\'helper', async () => {
+    const st0 = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(st0.data.hidCapture.active, false);
+
+    const beat = await fetch(`${base}/api/hid/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pid: 1234, active: true, captured: 2, replayed: 10, lastCode: '8055136822059', lastAt: '2027-01-01T10:00:00' }),
+    });
+    assert.equal(beat.status, 200);
+    const st1 = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(st1.data.hidCapture.active, true);
+    assert.equal(st1.data.hidCapture.pid, 1234);
+    assert.equal(st1.data.hidCapture.captured, 2);
+    assert.equal(st1.data.hidCapture.lastCode, '8055136822059');
+  });
+
+  it('selftest del classificatore HID: raffiche pistola catturate, tastiera umana lasciata passare', () => {
+    if (process.platform !== 'win32') return;
+    const exe = path.join(process.cwd(), 'dist', 'SchermoTera-HidCapture.exe');
+    if (!fs.existsSync(exe)) return;
+    const r = spawnSync(exe, ['--selftest'], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const lines = String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l));
+    assert.ok(lines.length >= 7);
+    for (const t of lines) assert.equal(t.ok, true, `${t.test}: ${t.detail}`);
   });
 });

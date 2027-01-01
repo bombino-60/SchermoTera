@@ -44,10 +44,22 @@ Toccando una riga in **MEMORIA** si apre il dettaglio: puoi modificare **Quantit
 - **Foto prodotto**: come l'app TeraD5100e, dopo **Invia al PC** le foto dei codici in MEMORIA vengono inviate a **CRI Magazzino** via `POST /api/tera-photo` (`{ code, name, dataUrl, overwrite }`), cercando il server in locale sulle porte `48900-48909` (`GET /api/ping` con `app: "cri-magazzino"`; host alternativo con `SCHERMOTERA_MAGAZZINO_HOST`). Se un articolo ha già una foto in Magazzino viene chiesta conferma per **sovrascriverle tutte**; se Magazzino non è raggiungibile le foto restano salvate in SchermoTera. Si può anche inviare solo la sincronizzazione foto con `POST /api/photos/sync` (`{ "overwrite": true }`).
 - **Cancella memoria**: svuota MEMORIA e cancella le foto collegate.
 
-## Ascolto della pistola fisica / bridge
+## Ascolto della pistola fisica
 
-1. **Pistola in modalità HID (ricevitore USB 2,4 GHz/dongle tastiera)**  
-   Apri sul PC **`http://localhost:51800/hid`** e lascialo in primo piano: la pagina cattura i codici digitati dalla pistola (Invio/Tab o pausa) e li invia a SchermoTera; il cellulare si aggiorna in tempo reale.
+1. **Pistola in modalità HID via USB (emulazione tastiera) — cattura globale**  
+   All'avvio SchermoTera lancia automaticamente **`dist/SchermoTera-HidCapture.exe`** (hook globale `WH_KEYBOARD_LL` + `SendInput`), senza bisogno di tenere aperta nessuna pagina sul PC:
+   - riconosce le raffiche rapide della pistola (terminate da Invio/Tab, oppure raffica molto veloce senza terminatore, oppure con prefisso configurato);
+   - **le sottrae alle altre applicazioni**: il codice non viene digitato nel programma in primo piano (Magazzino, Blocco note, browser, ecc.);
+   - lo invia a SchermoTera (`POST /api/scan`, formato `HID`), quindi compare subito in **MEMORIA** sulla pagina del cellulare;
+   - la **tastiera umana normale continua a funzionare**: i tasti vengono trattenuti ~35 ms, riconosciuti come umani e re-iniettati con `SendInput` (nessun carattere va perso);
+   - i tasti trattenuti/auto-repeat non vengono scambiati per scansioni.
+   
+   La riga verde/ambra sotto i pulsanti mostra **Cattura HID USB attiva/non attiva** e il numero di codici catturati.  
+   Opzioni (variabili d'ambiente): `SCHERMOTERA_HID_CAPTURE=0` disattiva la cattura globale; `SCHERMOTERA_HID_GAP` (default 35 ms, soglia raffica), `SCHERMOTERA_HID_MIN_LENGTH` (default 4), `SCHERMOTERA_HID_PREFIX` (es. un carattere di prefisso configurato sulla pistola: in quel caso solo i codici con quel prefisso vengono catturati e il prefisso viene rimosso), `SCHERMOTERA_HID_NO_TERMINATOR=0` per richiedere sempre Invio/Tab come terminatore.  
+   Per una sicurezza totale contro falsi positivi, si può configurare sulla pistola un prefisso dedicato (es. `~`) e avviare con `SCHERMOTERA_HID_PREFIX=~`.  
+   In alternativa, la vecchia pagina **`http://localhost:51800/hid`** resta come test manuale (cattura solo quando è in primo piano).
+   
+   Nota: se la finestra di destinazione è eseguita come amministratore, Windows blocca l'invio `SendInput` di SchermoTera/HID: avvia SchermoTera come amministratore in quel caso.
 
 2. **Protocollo TCP 51700 (come TeraD5100-Ricevitore.exe)**  
    SchermoTera ascolta su TCP 51700 (JSON per riga: `hello` → `welcome`, `scan`/`batch` → `ack`, `ping` → `pong`) e risponde alla discovery UDP 51701 (`TERAD5100_DISCOVER`, app `TeraD5100-Ricevitore`). Può quindi ricevere i codici dall'app TeraD5100e o da un bridge/seriale personalizzato.  
@@ -79,6 +91,7 @@ La pagina si aggiorna in tempo reale con Server-Sent Events (`/api/events`).
 | POST | `/api/upload` | Invia al PC (file in `data/outbox`) |
 | POST | `/api/memory/clear` | Cancella memoria e foto |
 | POST | `/api/photos/sync` | Invia le foto in MEMORIA a CRI Magazzino (`{ "overwrite": true }` per sostituire) |
+| POST | `/api/hid/status` | Heartbeat e statistiche dell'helper di cattura HID globale |
 
 ## Test
 
@@ -104,6 +117,9 @@ SchermoTera/
 ├─ public/hid.html / hid.js  cattura HID sul PC
 ├─ windows/SchermoTeraTyper.cs  sorgente simulatore tastiera HID (SendInput)
 ├─ dist/SchermoTera-Type.exe    eseguibile compilato per "Invia al PC"
+├─ windows/SchermoTeraHidCapture.cs  intercettatore globale HID (WH_KEYBOARD_LL)
+├─ dist/SchermoTera-HidCapture.exe   eseguibile cattura globale pistola USB HID
+├─ scripts/build-hidcapture.ps1 compilazione helper HID con csc
 ├─ scripts/build-typer.ps1      compilazione exe con csc (.NET Framework 4.x)
 ├─ tests/                  test automatici Node
 └─ avvia-schermotera.bat   avvio rapido Windows
