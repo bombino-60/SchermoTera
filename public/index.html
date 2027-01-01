@@ -27,7 +27,7 @@
         <button type="button" class="menu-action" id="saveReadingBtn">Salva rilevazione</button>
         <button type="button" class="menu-action" id="loadReadingBtn">Carica rilevazione</button>
       </div>
-      <input type="file" id="loadReadingInput" accept=".txt,text/plain" class="hidden" />
+      <div class="menu-line" id="readingsDirLine"></div>
       <button type="button" class="menu-action" id="menuClose">Chiudi menu</button>
     </div>
 
@@ -150,6 +150,17 @@
         <button type="button" class="clear-choice danger" id="clearDeletePhotosBtn">Cancella anche le foto</button>
         <button type="button" class="clear-choice keep" id="clearKeepPhotosBtn">Cancella memoria e mantieni le foto</button>
         <button type="button" class="clear-choice cancel" id="clearCancelBtn">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay hidden" id="readingsOverlay" role="dialog" aria-modal="true">
+    <div class="info-modal readings-modal">
+      <div class="info-title">Carica rilevazione dal PC</div>
+      <div class="info-message readings-dir" id="readingsDir"></div>
+      <div class="readings-list" id="readingsList"></div>
+      <div class="info-actions">
+        <button type="button" class="detail-btn" id="readingsCancelBtn">Annulla</button>
       </div>
     </div>
   </div>

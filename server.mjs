@@ -98,9 +98,11 @@ export function createSchermoTeraApp(options = {}) {
   const dataDir = path.resolve(options.dataDir || process.env.SCHERMOTERA_DATA_DIR || path.join(__dirname, 'data'));
   const photosDir = path.join(dataDir, 'photos');
   const outboxDir = path.join(dataDir, 'outbox');
+  const readingsDir = path.join(dataDir, 'rilevazioni');
   const stateFile = path.join(dataDir, 'state.json');
   fs.mkdirSync(photosDir, { recursive: true });
   fs.mkdirSync(outboxDir, { recursive: true });
+  fs.mkdirSync(readingsDir, { recursive: true });
 
   let saved = null;
   try {
@@ -198,6 +200,7 @@ export function createSchermoTeraApp(options = {}) {
       scannerPort: actualScannerPort || options.scannerPort || DEFAULT_SCANNER_PORT,
       addresses: localAddresses(),
       serverTime: new Date().toISOString(),
+      readingsDir,
     });
     snap.records = snap.records.map((r) => ({ ...r, hasPhoto: Boolean(existingPhotoPath(r)) }));
     const lastSeen = Number(helperStatus.lastSeen) || 0;
@@ -258,6 +261,68 @@ export function createSchermoTeraApp(options = {}) {
     const filePath = path.join(outboxDir, fileName);
     fs.writeFileSync(filePath, lines.join(''), 'utf8');
     return { fileName, filePath };
+  }
+
+  /** Salva una rilevazione in file di testo sul PC (cartella dati\rilevazioni). */
+  function saveReadingOnPc() {
+    if (!core.state.records.length) {
+      return { ok: false, status: 400, message: 'Memoria vuota: nessuna lettura da salvare.' };
+    }
+    const base = `SchermoTera-rilevazione-${timestampForFile()}`;
+    let fileName = `${base}.txt`;
+    let filePath = path.join(readingsDir, fileName);
+    let n = 2;
+    while (fs.existsSync(filePath)) {
+      fileName = `${base}-${n}.txt`;
+      filePath = path.join(readingsDir, fileName);
+      n++;
+    }
+    const text = core.exportText();
+    fs.writeFileSync(filePath, text, 'utf8');
+    return {
+      ok: true,
+      data: {
+        fileName,
+        filePath,
+        dir: readingsDir,
+        count: core.state.records.length,
+        savedAt: Date.now(),
+      },
+    };
+  }
+
+  /** Elenco file di rilevazione salvati sul PC. */
+  function listReadingsOnPc() {
+    let files = [];
+    try {
+      files = fs.readdirSync(readingsDir)
+        .filter((f) => f.toLowerCase().endsWith('.txt'))
+        .map((name) => {
+          try {
+            const st = fs.statSync(path.join(readingsDir, name));
+            if (!st.isFile()) return null;
+            return { name, size: st.size, modifiedAt: st.mtimeMs };
+          } catch { return null; }
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.modifiedAt - a.modifiedAt);
+    } catch { files = []; }
+    return { dir: readingsDir, files };
+  }
+
+  /** Carica una rilevazione dal file sul PC (solo file .txt dentro readingsDir). */
+  function loadReadingFromPc(fileNameInput) {
+    const fileName = path.basename(String(fileNameInput || '').trim());
+    if (!fileName || !fileName.toLowerCase().endsWith('.txt')) {
+      return { ok: false, status: 400, message: 'Nome file di rilevazione non valido.' };
+    }
+    const filePath = path.join(readingsDir, fileName);
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      return { ok: false, status: 404, message: `File di rilevazione non trovato sul PC: ${fileName}` };
+    }
+    const text = fs.readFileSync(filePath, 'utf8');
+    const result = core.importText(text);
+    return { ok: true, data: { fileName, filePath, ...result } };
   }
 
   /**
@@ -848,6 +913,43 @@ export function createSchermoTeraApp(options = {}) {
         sendJson(res, 200, { ok: true, data: result.data, state: statePayload() });
       } catch (err) {
         sendJson(res, 500, { ok: false, message: err.message || 'Errore.' });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/readings/save') {
+      try {
+        const resSave = saveReadingOnPc();
+        if (!resSave.ok) {
+          sendJson(res, resSave.status || 400, { ok: false, message: resSave.message });
+          return;
+        }
+        saveState();
+        sendJson(res, 200, { ok: true, data: resSave.data });
+      } catch (err) {
+        sendJson(res, 500, { ok: false, message: err.message || 'Salvataggio rilevazione non riuscito.' });
+      }
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/readings') {
+      sendJson(res, 200, { ok: true, data: listReadingsOnPc() });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/readings/load') {
+      try {
+        const body = await readJson(req, 16 * 1024);
+        const resLoad = loadReadingFromPc(body.fileName);
+        if (!resLoad.ok) {
+          sendJson(res, resLoad.status || 400, { ok: false, message: resLoad.message });
+          return;
+        }
+        saveState();
+        broadcast();
+        sendJson(res, 200, { ok: true, data: resLoad.data, state: statePayload() });
+      } catch (err) {
+        sendJson(res, err.status || 500, { ok: false, message: err.message || 'Caricamento rilevazione non riuscito.' });
       }
       return;
     }

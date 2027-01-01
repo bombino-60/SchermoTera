@@ -132,6 +132,8 @@
     listen.textContent = `Modalità: ${modeText} · Pistola TCP: ${state.scannerPort || 'non attivo'} · ${hidText} · ${mzText}`;
     $('serverListen').innerHTML = '';
     $('serverListen').appendChild(listen);
+    const dirLine = $('readingsDirLine');
+    if (dirLine) dirLine.textContent = state.readingsDir ? `Rilevazioni sul PC: ${state.readingsDir}` : '';
   }
 
   function renderHeader() {
@@ -647,19 +649,10 @@
     const btn = $('saveReadingBtn');
     btn.disabled = true;
     try {
-      const res = await api('/api/export');
+      const res = await api('/api/readings/save', { method: 'POST', body: '{}' });
       const out = res.data || {};
-      const blob = new Blob(['\uFEFF' + (out.text || '')], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = out.fileName || 'SchermoTera-rilevazione.txt';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }, 2000);
       $('menuPanel').classList.add('hidden');
-      showToast(`Rilevazione salvata: ${a.download} (${out.count ?? 0} letture).`, 5500);
+      showToast(`Rilevazione salvata sul PC: ${out.fileName} (${out.count ?? 0} letture).`, 6000);
     } catch (err) {
       showToast(err.message || 'Salvataggio rilevazione non riuscito.', 5500);
     } finally {
@@ -667,16 +660,63 @@
     }
   }
 
-  async function loadReadingFile(file) {
-    if (!file) return;
+  function closeReadingsModal() {
+    $('readingsOverlay').classList.add('hidden');
+  }
+
+  function formatBytes(n) {
+    const v = Number(n) || 0;
+    if (v < 1024) return `${v} B`;
+    if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`;
+    return `${(v / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  async function openReadingsModal() {
+    $('menuPanel').classList.add('hidden');
+    const list = $('readingsList');
+    list.innerHTML = '';
+    $('readingsDir').textContent = 'Caricamento elenco dal PC…';
+    $('readingsOverlay').classList.remove('hidden');
     try {
-      const text = await file.text();
-      const res = await api('/api/import', { method: 'POST', body: JSON.stringify({ text }) });
+      const res = await api('/api/readings');
+      const data = res.data || {};
+      $('readingsDir').textContent = `Cartella sul PC: ${data.dir || ''}`;
+      const files = Array.isArray(data.files) ? data.files : [];
+      if (files.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'readings-empty';
+        empty.textContent = 'Nessuna rilevazione salvata sul PC.';
+        list.appendChild(empty);
+        return;
+      }
+      for (const f of files) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'reading-item';
+        const name = document.createElement('div');
+        name.className = 'reading-name mono';
+        name.textContent = f.name;
+        const meta = document.createElement('div');
+        meta.className = 'reading-meta';
+        meta.textContent = `${fmtTime(f.modifiedAt)} · ${formatBytes(f.size)}`;
+        item.appendChild(name);
+        item.appendChild(meta);
+        item.addEventListener('click', () => { void loadReadingFromPc(f.name); });
+        list.appendChild(item);
+      }
+    } catch (err) {
+      $('readingsDir').textContent = err.message || 'Elenco rilevazioni non disponibile.';
+    }
+  }
+
+  async function loadReadingFromPc(fileName) {
+    try {
+      const res = await api('/api/readings/load', { method: 'POST', body: JSON.stringify({ fileName }) });
       setState(res.state);
       const d = res.data || {};
       const ignored = Array.isArray(d.errors) && d.errors.length > 0 ? ` · ${d.errors.length} righe ignorate` : '';
-      $('menuPanel').classList.add('hidden');
-      showToast(`Rilevazione caricata: ${d.added ?? 0} letture aggiunte${ignored}.`, 5500);
+      closeReadingsModal();
+      showToast(`Rilevazione caricata dal PC: ${d.fileName || fileName} · ${d.added ?? 0} letture aggiunte${ignored}.`, 5500);
     } catch (err) {
       showToast(err.message || 'Caricamento rilevazione non riuscito.', 5500);
     }
@@ -721,11 +761,10 @@
     });
     $('menuClose').addEventListener('click', () => $('menuPanel').classList.add('hidden'));
     $('saveReadingBtn').addEventListener('click', saveReading);
-    $('loadReadingBtn').addEventListener('click', () => $('loadReadingInput').click());
-    $('loadReadingInput').addEventListener('change', async (ev) => {
-      const file = ev.target.files && ev.target.files[0];
-      ev.target.value = '';
-      if (file) await loadReadingFile(file);
+    $('loadReadingBtn').addEventListener('click', () => { void openReadingsModal(); });
+    $('readingsCancelBtn').addEventListener('click', closeReadingsModal);
+    $('readingsOverlay').addEventListener('click', (ev) => {
+      if (ev.target === $('readingsOverlay')) closeReadingsModal();
     });
     $('historyClearBtn').addEventListener('click', clearHistory);
     $('infoOkBtn').addEventListener('click', closePopup);
@@ -746,7 +785,8 @@
     $('photoRemoveBtn').addEventListener('click', removePhoto);
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
-        if (!$('clearOverlay').classList.contains('hidden')) closeClearModal();
+        if (!$('readingsOverlay').classList.contains('hidden')) closeReadingsModal();
+        else if (!$('clearOverlay').classList.contains('hidden')) closeClearModal();
         else if (!$('infoOverlay').classList.contains('hidden')) closePopup();
         else if (!$('detailOverlay').classList.contains('hidden')) closeDetail();
         else $('menuPanel').classList.add('hidden');

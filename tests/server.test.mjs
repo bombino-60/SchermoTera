@@ -109,6 +109,8 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.match(html, /id="clearOverlay"/);
     assert.match(html, /id="clearKeepPhotosBtn"/);
     assert.match(html, /id="clearDeletePhotosBtn"/);
+    assert.match(html, /id="readingsOverlay"/);
+    assert.match(html, /id="readingsList"/);
     assert.match(html, /class="action-btn blue" id="inventoryBtn"/);
     assert.match(html, /class="action-btn red" id="clearBtn"/);
     assert.match(html, /class="action-btn green wide" id="pistolBtn"/);
@@ -237,6 +239,40 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.equal(hc.data.cleared >= 1, true);
     assert.equal(hc.state.history.length, 0);
     assert.equal(hc.state.records.length, 1);
+  });
+
+  it('salva e carica la rilevazione dalla cartella sul PC', async () => {
+    await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"keepPhotos":false}' });
+    await scan(base, '8055136822059{L:LOT9|R:REF9}**Camice**');
+    const save = await fetch(`${base}/api/readings/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(save.status, 200);
+    const saveJson = await save.json();
+    assert.match(saveJson.data.fileName, /^SchermoTera-rilevazione-\d{8}-\d{6}\.txt$/);
+    assert.equal(saveJson.data.count, 1);
+    assert.equal(fs.existsSync(path.join(dataDir, 'rilevazioni', saveJson.data.fileName)), true);
+    const savedText = fs.readFileSync(path.join(dataDir, 'rilevazioni', saveJson.data.fileName), 'utf8');
+    assert.match(savedText, /# SchermoTera rilevazione v1/);
+    assert.match(savedText, /\tREF9\tLOT9\t/);
+
+    await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"keepPhotos":false}' });
+    const list = await (await fetch(`${base}/api/readings`)).json();
+    assert.equal(list.data.files.some((f) => f.name === saveJson.data.fileName), true);
+
+    const load = await fetch(`${base}/api/readings/load`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName: saveJson.data.fileName }),
+    });
+    assert.equal(load.status, 200);
+    const loadJson = await load.json();
+    assert.equal(loadJson.data.added, 1);
+    assert.equal(loadJson.data.fileName, saveJson.data.fileName);
+    assert.equal(loadJson.state.records.length, 1);
+    assert.equal(loadJson.state.records[0].refCode, 'REF9');
+    assert.equal(loadJson.state.records[0].description, 'Camice');
+
+    const bad = await fetch(`${base}/api/readings/load`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName: '../state.json' }),
+    });
+    assert.equal(bad.status, 400);
   });
 
   it('cancella memoria mantenendo le foto e le riassocia ricaricando la rilevazione', async () => {
