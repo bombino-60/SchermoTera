@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import net from 'node:net';
+import http from 'node:http';
 import path from 'node:path';
 import { createSchermoTeraApp } from '../server.mjs';
 
@@ -80,6 +81,7 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     app = createSchermoTeraApp({
       dataDir, httpPort: 0, scannerPort, discoveryPort: 0, log: () => {},
       typeText: async (text) => ({ ok: true, typed: String(text).length, failed: 0, skipped: '', target: 'MOCK' }),
+      magazzinoPort: 0,
     });
     const ports = await app.listen();
     base = `http://127.0.0.1:${ports.httpPort}`;
@@ -185,6 +187,7 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     app = createSchermoTeraApp({
       dataDir, httpPort: 0, scannerPort: 0, discoveryPort: 0, log: () => {},
       typeText: async (text) => ({ ok: true, typed: String(text).length, failed: 0, skipped: '', target: 'MOCK' }),
+      magazzinoPort: 0,
     });
     const ports = await app.listen();
     base = `http://127.0.0.1:${ports.httpPort}`;
@@ -195,5 +198,110 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.equal(rec.description, 'Persist');
     assert.equal(rec.lotCode, 'LOT9');
     assert.equal(rec.expiryDate, '2030-12-31');
+  });
+});
+
+describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
+  let dataDir;
+  let app;
+  let base;
+  let magPort;
+  let magServer;
+  const received = [];
+  let existing = true;
+
+  before(async () => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'schermotera-mag-'));
+    magServer = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        if (req.method === 'GET' && req.url === '/api/ping') {
+          const body = JSON.stringify({ ok: true, app: 'cri-magazzino', name: 'Magazzino Test' });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(body);
+          return;
+        }
+        if (req.method === 'POST' && req.url === '/api/tera-photo') {
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          received.push(body);
+          if (existing && !body.overwrite) {
+            res.writeHead(409, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              ok: false, code: 'PHOTO_EXISTS', message: 'Foto già presente.',
+              data: { itemCode: body.code, description: 'Articolo Test' },
+            }));
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            ok: true,
+            data: { itemCode: body.code, description: body.name || 'Articolo Test', overwritten: Boolean(body.overwrite), fileName: `${body.code}.jpg` },
+          }));
+          return;
+        }
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false }));
+      });
+    });
+    await new Promise((resolve) => magServer.listen(0, '127.0.0.1', resolve));
+    magPort = magServer.address().port;
+    app = createSchermoTeraApp({
+      dataDir, httpPort: 0, scannerPort: 0, discoveryPort: 0, log: () => {},
+      magazzinoPort: magPort,
+      typeText: async (text) => ({ ok: true, typed: String(text).length, failed: 0, skipped: '', target: 'MOCK' }),
+    });
+    const ports = await app.listen();
+    base = `http://127.0.0.1:${ports.httpPort}`;
+  });
+
+  after(async () => {
+    if (app) await app.close();
+    if (magServer) await new Promise((resolve) => magServer.close(() => resolve()));
+    try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  });
+
+  it('invia la foto del codice in MEMORIA a /api/tera-photo e gestisce PHOTO_EXISTS con overwrite', async () => {
+    const r1 = await scan(base, '8055136822059**Vspe**');
+    const id = r1.json.data.record.id;
+    const photo = await fetch(`${base}/api/records/${id}/photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl: tinyJpegDataUrl() }),
+    });
+    assert.equal(photo.status, 200);
+
+    const up = await fetch(`${base}/api/upload`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const upJson = await up.json();
+    assert.equal(upJson.data.kind, 'upload');
+    assert.equal(upJson.data.photoSync.available, true);
+    assert.equal(upJson.data.photoSync.total, 1);
+    assert.equal(upJson.data.photoSync.conflicts.length, 1);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].code, '8055136822059');
+    assert.equal(received[0].name, 'Vspe');
+    assert.equal(received[0].overwrite, false);
+    assert.match(received[0].dataUrl, /^data:image\/jpeg;base64,/);
+    assert.match(upJson.data.message, /già presenti: 1/);
+
+    const overwrite = await fetch(`${base}/api/photos/sync`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ overwrite: true }),
+    });
+    const owJson = await overwrite.json();
+    assert.equal(owJson.data.sent, 1);
+    assert.equal(owJson.data.overwritten, 1);
+    assert.equal(received.length, 2);
+    assert.equal(received[1].overwrite, true);
+    assert.match(owJson.message, /Foto inviate: 1/);
+  });
+
+  it('senza foto la sincronizzazione non chiama Magazzino', async () => {
+    await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    received.length = 0;
+    await scan(base, '80725497');
+    const up = await fetch(`${base}/api/upload`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const upJson = await up.json();
+    assert.equal(upJson.data.photoSync.total, 0);
+    assert.equal(received.length, 0);
   });
 });

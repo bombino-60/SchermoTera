@@ -41,6 +41,7 @@ Nella card **Invia codice a mano (test)** inserisci un codice e premi **Invia**.
 Toccando una riga in **MEMORIA** si apre il dettaglio: puoi modificare **Quantità**, **Descrizione articolo**, **Lotto**, **Data di produzione**, **Data di scadenza**, scattare/caricare la **Foto prodotto** (fotocamera del cellulare) e rimuoverla con la X.
 
 - **Invia al PC**: agisce come la pistola, cioè un **simulatore di tastiera HID**: digita nella finestra attiva del PC le righe di MEMORIA (codice + metadati lotto/date + descrizione) tramite `dist/SchermoTera-Type.exe` (`SendInput` di Windows, stesso principio di `TeraD5100-Ricevitore.exe`), terminando ogni riga con Invio. Per questo, prima di premere **Invia al PC**, porta in primo piano la finestra di destinazione (es. Magazzino o un campo di testo). La lista viene anche salvata in `data/outbox/tera-list-AAAAMMGG-HHMMSS.txt`. Se l'exe non è presente, ricompilalo con `powershell -ExecutionPolicy Bypass -File scripts\build-typer.ps1`.
+- **Foto prodotto**: come l'app TeraD5100e, dopo **Invia al PC** le foto dei codici in MEMORIA vengono inviate a **CRI Magazzino** via `POST /api/tera-photo` (`{ code, name, dataUrl, overwrite }`), cercando il server in locale sulle porte `48900-48909` (`GET /api/ping` con `app: "cri-magazzino"`; host alternativo con `SCHERMOTERA_MAGAZZINO_HOST`). Se un articolo ha già una foto in Magazzino viene chiesta conferma per **sovrascriverle tutte**; se Magazzino non è raggiungibile le foto restano salvate in SchermoTera. Si può anche inviare solo la sincronizzazione foto con `POST /api/photos/sync` (`{ "overwrite": true }`).
 - **Cancella memoria**: svuota MEMORIA e cancella le foto collegate.
 
 ## Ascolto della pistola fisica / bridge
@@ -77,6 +78,7 @@ La pagina si aggiorna in tempo reale con Server-Sent Events (`/api/events`).
 | GET | `/api/photo/:id` | Immagine JPEG |
 | POST | `/api/upload` | Invia al PC (file in `data/outbox`) |
 | POST | `/api/memory/clear` | Cancella memoria e foto |
+| POST | `/api/photos/sync` | Invia le foto in MEMORIA a CRI Magazzino (`{ "overwrite": true }` per sostituire) |
 
 ## Test
 

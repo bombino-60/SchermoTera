@@ -381,7 +381,10 @@
       input.value = '';
       const out = res.data || {};
       if (out.uploadLines) {
-        showToast(out.message || (out.fileName ? `Lista inviata al PC: ${out.fileName}` : 'Lista inviata al PC.'));
+        const msg = out.message || (out.fileName ? `Lista inviata al PC: ${out.fileName}` : 'Lista inviata al PC.');
+        showToast(msg, 5000);
+        const after = await confirmOverwritePhotos(out);
+        if (after && after !== msg) showToast(after, 5000);
       } else if (out.kind === 'data' && out.record) {
         showToast(`Codice acquisito: ${out.record.code}`);
       } else {
@@ -395,6 +398,39 @@
     }
   }
 
+  function photoSyncMessage(ps) {
+    if (!ps || !ps.total) return '';
+    if (!ps.available && ps.sent === 0) {
+      return ps.note || 'Foto non inviate: CRI Magazzino non raggiungibile.';
+    }
+    const parts = [`Foto inviate: ${ps.sent}`];
+    if (ps.overwritten > 0) parts.push(`sostituite: ${ps.overwritten}`);
+    if (ps.conflicts.length > 0) parts.push(`già presenti: ${ps.conflicts.length}`);
+    if (ps.notSent > 0) parts.push(`non inviate: ${ps.notSent}`);
+    return parts.join(', ');
+  }
+
+  async function confirmOverwritePhotos(out) {
+    const ps = out.photoSync;
+    if (!ps || !ps.conflicts || ps.conflicts.length === 0) return out.message || '';
+    const lines = ps.conflicts.map((c) => {
+      const label = c.itemCode || c.code || '';
+      const desc = c.itemDescription || c.description || '';
+      return `• ${desc ? `${label} - ${desc}` : label}`;
+    });
+    const n = ps.conflicts.length;
+    const msg = `${n === 1 ? '1 articolo ha già una foto in CRI Magazzino:' : `${n} articoli hanno già una foto in CRI Magazzino:`}\n${lines.slice(0, 8).join('\n')}${lines.length > 8 ? `\n• e altri ${lines.length - 8}` : ''}\n\nVuoi sovrascriverle tutte con le nuove foto?`;
+    if (!window.confirm(msg)) return out.message || '';
+    try {
+      const res = await api('/api/photos/sync', { method: 'POST', body: JSON.stringify({ overwrite: true }) });
+      setState(res.state);
+      const extra = photoSyncMessage(res.data);
+      return extra ? `Sovrascrittura foto: ${extra}` : (out.message || '');
+    } catch (err) {
+      return `Sovrascrittura foto non riuscita: ${err.message || err}`;
+    }
+  }
+
   async function uploadToPc() {
     const btn = $('uploadBtn');
     btn.disabled = true;
@@ -402,7 +438,10 @@
       const res = await api('/api/upload', { method: 'POST', body: '{}' });
       setState(res.state);
       const out = res.data || {};
-      showToast(out.message || (out.fileName ? `Lista inviata al PC (${out.fileName}).` : 'Lista inviata al PC.'));
+      let msg = out.message || (out.fileName ? `Lista inviata al PC (${out.fileName}).` : 'Lista inviata al PC.');
+      showToast(msg, 5000);
+      const after = await confirmOverwritePhotos(out);
+      if (after && after !== msg) showToast(after, 5000);
     } catch (err) {
       showToast(err.message || 'Invio al PC non riuscito.');
     } finally {

@@ -241,6 +241,179 @@ export function createSchermoTeraApp(options = {}) {
     });
   }
 
+  /**
+   * Come l'app TeraD5100e dopo "Invia al PC": invia a CRI Magazzino le foto prodotto
+   * dei codici in MEMORIA via HTTP POST /api/tera-photo ({ code, name, dataUrl, overwrite }).
+   * Cerca il server CRI Magazzino in locale (porta 48900-48909, /api/ping app=cri-magazzino).
+   */
+  async function pingMagazzino(host, port) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 700);
+      let res;
+      try {
+        res = await fetch(`http://${host}:${port}/api/ping`, { signal: controller.signal });
+      } finally {
+        clearTimeout(t);
+      }
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data || data.app !== 'cri-magazzino') return null;
+      return { host, port, name: String(data.name || host) };
+    } catch {
+      return null;
+    }
+  }
+
+  async function findMagazzinoServer() {
+    if (options.magazzinoPort === 0) return null;
+    if (options.magazzino && options.magazzino.port) {
+      return await pingMagazzino(options.magazzino.host || '127.0.0.1', Number(options.magazzino.port));
+    }
+    if (options.magazzinoPort) {
+      const p = Number(options.magazzinoPort);
+      for (const h of ['127.0.0.1', 'localhost']) {
+        const srv = await pingMagazzino(h, p);
+        if (srv) return srv;
+      }
+      return null;
+    }
+    const envHost = String(process.env.SCHERMOTERA_MAGAZZINO_HOST || '').trim();
+    const hosts = envHost ? [envHost, '127.0.0.1', 'localhost'] : ['127.0.0.1', 'localhost'];
+    const ports = [];
+    for (let p = 48900; p <= 48909; p++) ports.push(p);
+    for (const h of hosts) {
+      for (const p of ports) {
+        const srv = await pingMagazzino(h, p);
+        if (srv) return srv;
+      }
+    }
+    return null;
+  }
+
+  async function postPhotoToMagazzino(srv, payload) {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 20000);
+    try {
+      const res = await fetch(`http://${srv.host}:${srv.port}/api/tera-photo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      let json = null;
+      try { json = await res.json(); } catch { json = null; }
+      return { status: res.status, json };
+    } catch (err) {
+      return { status: 0, json: null, error: err && err.message ? err.message : 'connessione non riuscita' };
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  async function syncPhotosToMagazzino(overwrite = false) {
+    const unique = new Map();
+    for (const rec of core.state.records) {
+      if (!rec || !fs.existsSync(photoPath(rec.id))) continue;
+      const key = String(rec.raw || rec.code || rec.id);
+      if (unique.has(key)) continue;
+      unique.set(key, rec);
+    }
+    const summary = {
+      available: true,
+      server: null,
+      total: unique.size,
+      sent: 0,
+      overwritten: 0,
+      drafts: 0,
+      alreadyPresent: 0,
+      notSent: 0,
+      conflicts: [],
+      details: [],
+      note: '',
+    };
+    if (unique.size === 0) return summary;
+
+    const srv = await findMagazzinoServer();
+    if (!srv) {
+      summary.available = false;
+      summary.notSent = unique.size;
+      summary.note = 'CRI Magazzino non raggiungibile: le foto restano salvate in SchermoTera.';
+      return summary;
+    }
+    summary.server = srv;
+
+    let stop = false;
+    for (const rec of unique.values()) {
+      if (stop) {
+        summary.notSent++;
+        continue;
+      }
+      let dataUrl;
+      try {
+        const buf = fs.readFileSync(photoPath(rec.id));
+        dataUrl = `data:image/jpeg;base64,${buf.toString('base64')}`;
+      } catch (err) {
+        summary.notSent++;
+        summary.details.push(`${rec.raw || rec.id}: foto non leggibile (${err.message})`);
+        continue;
+      }
+      const recDescription = core.descriptionFor(rec.productKey) || String(rec.description || '');
+      const r = await postPhotoToMagazzino(srv, {
+        code: String(rec.raw || rec.code || ''),
+        name: recDescription,
+        dataUrl,
+        overwrite: Boolean(overwrite),
+      });
+      const json = r.json || {};
+      if (r.status >= 200 && r.status < 300 && json.ok !== false) {
+        summary.sent++;
+        if (overwrite) summary.overwritten++;
+        if (json.data && json.data.draft) summary.drafts++;
+        continue;
+      }
+      if (r.status === 409 || json.code === 'PHOTO_EXISTS') {
+        summary.alreadyPresent++;
+        summary.conflicts.push({
+          id: rec.id,
+          code: String(rec.raw || rec.code || ''),
+          description: core.descriptionFor(rec.productKey) || String(rec.description || ''),
+          itemCode: String((json.data && json.data.code) || ''),
+          itemDescription: String((json.data && json.data.description) || ''),
+          message: String(json.message || 'Foto già presente in Magazzino.'),
+        });
+        continue;
+      }
+      if (r.status === 0 || r.status === 423 || json.code === 'SESSION_LOCKED') {
+        summary.notSent++;
+        summary.note = String(json.message || r.error || 'CRI Magazzino non disponibile.');
+        summary.available = false;
+        stop = true;
+        continue;
+      }
+      if (r.status === 404 || json.code === 'ITEM_NOT_FOUND') {
+        summary.notSent++;
+        summary.details.push(`${rec.raw || rec.id}: articolo non trovato in Magazzino`);
+        continue;
+      }
+      summary.notSent++;
+      summary.details.push(`${rec.raw || rec.id}: ${String(json.message || r.error || `HTTP ${r.status}`)}`);
+    }
+    return summary;
+  }
+
+  function photoSyncSuffix(ps) {
+    if (!ps || !ps.total) return '';
+    if (!ps.available && ps.sent === 0) {
+      return ` · Foto non inviate (${ps.total}): ${ps.note || 'CRI Magazzino non raggiungibile'}`;
+    }
+    const parts = [`Foto inviate: ${ps.sent}`];
+    if (ps.overwritten > 0) parts.push(`sostituite: ${ps.overwritten}`);
+    if (ps.conflicts.length > 0) parts.push(`già presenti: ${ps.conflicts.length}`);
+    if (ps.notSent > 0) parts.push(`non inviate: ${ps.notSent}`);
+    return ` · ${parts.join(', ')}`;
+  }
+
   async function applyOutcome(outcome) {
     if (!outcome) return outcome;
     if (outcome.cleared) {
@@ -260,10 +433,13 @@ export function createSchermoTeraApp(options = {}) {
         } else {
           outcome.message = `Invio al PC non riuscito: ${outcome.typing.error || 'errore HID'}. Lista salvata in ${file.fileName}`;
         }
-        const last = core.state.history[core.state.history.length - 1];
-        if (last && String(last.raw || '').toUpperCase().startsWith('%%SPECCODE16')) {
-          last.message = outcome.message;
-        }
+      }
+      // Come l'app TeraD5100e: dopo l'invio dei codici sincronizza anche le foto prodotto in CRI Magazzino.
+      outcome.photoSync = await syncPhotosToMagazzino(false);
+      outcome.message += photoSyncSuffix(outcome.photoSync);
+      const last = core.state.history[core.state.history.length - 1];
+      if (last && String(last.raw || '').toUpperCase().startsWith('%%SPECCODE16')) {
+        last.message = outcome.message;
       }
     }
     saveState();
@@ -360,6 +536,17 @@ export function createSchermoTeraApp(options = {}) {
         sendJson(res, 200, { ok: true, data: outcome, state: statePayload() });
       } catch (err) {
         sendJson(res, 500, { ok: false, message: err.message || 'Errore.' });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/photos/sync') {
+      try {
+        const body = await readJson(req, 64 * 1024);
+        const summary = await syncPhotosToMagazzino(Boolean(body.overwrite));
+        sendJson(res, 200, { ok: true, data: summary, message: photoSyncSuffix(summary).replace(/^ · /, '') || 'Nessuna foto da inviare.', state: statePayload() });
+      } catch (err) {
+        sendJson(res, err.status || 500, { ok: false, message: err.message || 'Errore.' });
       }
       return;
     }
