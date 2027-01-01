@@ -592,21 +592,39 @@
     }
   }
 
-  async function clearMemory() {
-    if (state && state.records.length > 0) {
-      if (!window.confirm('Cancellare tutta la memoria e le foto?')) return;
-    }
+  function openClearModal() {
+    const n = (state && state.records) ? state.records.length : 0;
+    $('clearMessage').textContent = n > 0
+      ? `Ci sono ${n} ${n === 1 ? 'codice' : 'codici'} in memoria. Vuoi cancellare anche le foto prodotto? Se le mantieni, tornano quando ricarichi la stessa lista.`
+      : 'Vuoi cancellare anche le foto prodotto?';
+    $('clearOverlay').classList.remove('hidden');
+  }
+
+  function closeClearModal() {
+    $('clearOverlay').classList.add('hidden');
+  }
+
+  async function doClearMemory(keepPhotos) {
+    closeClearModal();
     const btn = $('clearBtn');
     btn.disabled = true;
     try {
-      const res = await api('/api/memory/clear', { method: 'POST', body: '{}' });
+      const res = await api('/api/memory/clear', { method: 'POST', body: JSON.stringify({ keepPhotos: Boolean(keepPhotos) }) });
       setState(res.state);
-      showToast('Memoria cancellata.');
+      showToast(keepPhotos ? 'Memoria cancellata. Foto prodotto mantenute.' : 'Memoria e foto prodotto cancellate.', 4500);
     } catch (err) {
       showToast(err.message || 'Cancellazione non riuscita.');
     } finally {
       btn.disabled = false;
     }
+  }
+
+  function clearMemory() {
+    if (state && state.records && state.records.length > 0) {
+      openClearModal();
+      return;
+    }
+    void doClearMemory(true);
   }
 
   async function clearHistory() {
@@ -688,6 +706,12 @@
     $('inventoryBtn').addEventListener('click', () => { void sendToMagazzino('inventory', $('inventoryBtn')); });
     $('pistolBtn').addEventListener('click', () => { void sendToMagazzino('pistol', $('pistolBtn')); });
     $('clearBtn').addEventListener('click', clearMemory);
+    $('clearDeletePhotosBtn').addEventListener('click', () => { void doClearMemory(false); });
+    $('clearKeepPhotosBtn').addEventListener('click', () => { void doClearMemory(true); });
+    $('clearCancelBtn').addEventListener('click', closeClearModal);
+    $('clearOverlay').addEventListener('click', (ev) => {
+      if (ev.target === $('clearOverlay')) closeClearModal();
+    });
     $('historyHead').addEventListener('click', () => {
       historyOpen = !historyOpen;
       renderHistory();
@@ -722,7 +746,8 @@
     $('photoRemoveBtn').addEventListener('click', removePhoto);
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
-        if (!$('infoOverlay').classList.contains('hidden')) closePopup();
+        if (!$('clearOverlay').classList.contains('hidden')) closeClearModal();
+        else if (!$('infoOverlay').classList.contains('hidden')) closePopup();
         else if (!$('detailOverlay').classList.contains('hidden')) closeDetail();
         else $('menuPanel').classList.add('hidden');
       }

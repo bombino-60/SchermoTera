@@ -106,6 +106,9 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.match(html, /id="saveReadingBtn"/);
     assert.match(html, /id="loadReadingBtn"/);
     assert.match(html, /id="historyClearBtn"/);
+    assert.match(html, /id="clearOverlay"/);
+    assert.match(html, /id="clearKeepPhotosBtn"/);
+    assert.match(html, /id="clearDeletePhotosBtn"/);
     assert.match(html, /class="action-btn blue" id="inventoryBtn"/);
     assert.match(html, /class="action-btn red" id="clearBtn"/);
     assert.match(html, /class="action-btn green wide" id="pistolBtn"/);
@@ -234,6 +237,49 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.equal(hc.data.cleared >= 1, true);
     assert.equal(hc.state.history.length, 0);
     assert.equal(hc.state.records.length, 1);
+  });
+
+  it('cancella memoria mantenendo le foto e le riassocia ricaricando la rilevazione', async () => {
+    await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"keepPhotos":false}' });
+    const r1 = await scan(base, '80998532**Camel**');
+    const oldId = r1.json.data.record.id;
+    const photo = await fetch(`${base}/api/records/${oldId}/photo`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataUrl: tinyJpegDataUrl() }),
+    });
+    assert.equal(photo.status, 200);
+    const exp = await (await fetch(`${base}/api/export`)).json();
+
+    const keep = await fetch(`${base}/api/memory/clear`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"keepPhotos":true}',
+    });
+    const keepJson = await keep.json();
+    assert.equal(keepJson.data.cleared, 1);
+    assert.equal(keepJson.data.keepPhotos, true);
+    assert.equal(keepJson.state.records.length, 0);
+
+    const imp = await fetch(`${base}/api/import`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: exp.data.text }),
+    });
+    const impJson = await imp.json();
+    assert.equal(impJson.data.added, 1);
+    const newId = impJson.state.records[0].id;
+    assert.notEqual(newId, oldId);
+    assert.equal(impJson.state.records[0].hasPhoto, true);
+    const img = await fetch(`${base}/api/photo/${newId}`);
+    assert.equal(img.status, 200);
+
+    const del = await fetch(`${base}/api/memory/clear`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"keepPhotos":false}',
+    });
+    assert.equal((await del.json()).data.cleared, 1);
+    const imp2 = await fetch(`${base}/api/import`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: exp.data.text }),
+    });
+    const imp2Json = await imp2.json();
+    assert.equal(imp2Json.state.records[0].hasPhoto, false);
+    const img2 = await fetch(`${base}/api/photo/${imp2Json.state.records[0].id}`);
+    assert.equal(img2.status, 404);
   });
 
   it('senza Magazzino aperto Inventario/Scarica pistola restituiscono MAGAZZINO_NOT_FOUND', async () => {

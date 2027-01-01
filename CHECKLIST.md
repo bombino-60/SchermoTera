@@ -94,9 +94,11 @@ Spunta `[x]` man mano.
 - [ ] Non viene forzata la creazione di nuovi articoli da SchermoTera.
 
 ## 8. Pulsante **Cancella** (rosso)
-- [ ] Chiede conferma se la MEMORIA non è vuota.
-- [ ] Svuota MEMORIA, CRONOLOGIA e cancella le foto collegate.
-- [ ] La contatore MEMORIA torna a `0 / 4096`.
+- [ ] Con MEMORIA non vuota apre un pop-up con 3 scelte: **Cancella anche le foto**, **Cancella memoria e mantieni le foto**, **Annulla**.
+- [ ] Con **Cancella memoria e mantieni le foto**: le righe spariscono ma le foto restano salvate per codice; ricaricando la stessa rilevazione da **Carica rilevazione** le foto tornano associate ai codici.
+- [ ] Con **Cancella anche le foto**: MEMORIA e foto vengono eliminate; ricaricando la rilevazione le foto risultano assenti.
+- [ ] La foto resta associata anche se il codice viene modificato nel dettaglio (correzione codice).
+- [ ] Il contatore MEMORIA torna a `0 / 4096`.
 
 ## 9. Foto prodotto verso Magazzino
 - [ ] Per un articolo **già esistente** in Magazzino, la foto viene salvata nell'articolo dopo Inventario/Scarica pistola.

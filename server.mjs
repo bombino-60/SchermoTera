@@ -8,6 +8,7 @@ import http from 'node:http';
 import net from 'node:net';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -123,8 +124,61 @@ export function createSchermoTeraApp(options = {}) {
   let log = options.log || ((...a) => console.log(...a));
   const typerExe = options.typeExe || process.env.SCHERMOTERA_TYPE_EXE || path.join(__dirname, 'dist', 'SchermoTera-Type.exe');
 
-  function photoPath(id) {
+  /**
+   * Le foto sono salvate per codice prodotto (hash stabile del codice), non per id riga:
+   * cosi' cancellando la MEMORIA (mantenendo le foto) e ricaricando la stessa lista
+   * le foto vengono riassociate automaticamente ai codici.
+   */
+  function photoKeyForRecord(rec) {
+    const base = String((rec && (rec.raw || rec.code)) || (rec && rec.id) || '').trim();
+    return createHash('sha1').update(base, 'utf8').digest('hex').slice(0, 24);
+  }
+
+  function photoPathForRecord(rec) {
+    return path.join(photosDir, `${photoKeyForRecord(rec)}.jpg`);
+  }
+
+  function legacyPhotoPath(id) {
     return path.join(photosDir, `${Number(id)}.jpg`);
+  }
+
+  function existingPhotoPath(rec) {
+    if (!rec) return '';
+    const keyPath = photoPathForRecord(rec);
+    if (fs.existsSync(keyPath)) return keyPath;
+    const legacy = legacyPhotoPath(rec.id);
+    if (fs.existsSync(legacy)) return legacy;
+    return '';
+  }
+
+  function photoPath(id) {
+    const rec = core.state.records.find((r) => r.id === Number(id));
+    return rec ? photoPathForRecord(rec) : legacyPhotoPath(id);
+  }
+
+  /** Sposta/copia eventuali foto legacy id.jpg nella nuova posizione stabile per codice. */
+  function migratePhotoForRecord(rec) {
+    if (!rec) return false;
+    const keyPath = photoPathForRecord(rec);
+    const legacy = legacyPhotoPath(rec.id);
+    if (fs.existsSync(keyPath)) {
+      if (legacy !== keyPath && fs.existsSync(legacy)) {
+        try { fs.rmSync(legacy, { force: true }); } catch { /* ignore */ }
+      }
+      return true;
+    }
+    if (fs.existsSync(legacy)) {
+      try {
+        fs.renameSync(legacy, keyPath);
+      } catch {
+        try {
+          fs.copyFileSync(legacy, keyPath);
+          fs.rmSync(legacy, { force: true });
+        } catch { /* ignore */ }
+      }
+      return fs.existsSync(keyPath);
+    }
+    return false;
   }
 
   function saveState() {
@@ -145,7 +199,7 @@ export function createSchermoTeraApp(options = {}) {
       addresses: localAddresses(),
       serverTime: new Date().toISOString(),
     });
-    snap.records = snap.records.map((r) => ({ ...r, hasPhoto: fs.existsSync(photoPath(r.id)) }));
+    snap.records = snap.records.map((r) => ({ ...r, hasPhoto: Boolean(existingPhotoPath(r)) }));
     const lastSeen = Number(helperStatus.lastSeen) || 0;
     snap.hidCapture = {
       ...helperStatus,
@@ -168,7 +222,27 @@ export function createSchermoTeraApp(options = {}) {
   }
 
   function deletePhoto(id) {
-    try { fs.rmSync(photoPath(id), { force: true }); } catch { /* ignore */ }
+    const rec = core.state.records.find((r) => r.id === Number(id));
+    if (!rec) {
+      try { fs.rmSync(legacyPhotoPath(id), { force: true }); } catch { /* ignore */ }
+      return;
+    }
+    deletePhotoOfRecord(rec);
+  }
+
+  /** Elimina le foto di una riga (mantiene il file condiviso se un altro codice/riga lo usa). */
+  function deletePhotoOfRecord(rec) {
+    if (!rec) return;
+    const key = photoKeyForRecord(rec);
+    const keyPath = path.join(photosDir, `${key}.jpg`);
+    const shared = core.state.records.some((r) => r.id !== rec.id && photoKeyForRecord(r) === key);
+    if (!shared) {
+      try { fs.rmSync(keyPath, { force: true }); } catch { /* ignore */ }
+    }
+    const legacy = legacyPhotoPath(rec.id);
+    if (legacy !== keyPath) {
+      try { fs.rmSync(legacy, { force: true }); } catch { /* ignore */ }
+    }
   }
 
   function deleteAllPhotos() {
@@ -465,7 +539,7 @@ export function createSchermoTeraApp(options = {}) {
   async function syncPhotosToMagazzino(overwrite = false, filterIds = null) {
     const unique = new Map();
     for (const rec of core.state.records) {
-      if (!rec || !fs.existsSync(photoPath(rec.id))) continue;
+      if (!rec || !existingPhotoPath(rec)) continue;
       if (filterIds && !filterIds.has(rec.id)) continue;
       const key = String(rec.raw || rec.code || rec.id);
       if (unique.has(key)) continue;
@@ -504,7 +578,7 @@ export function createSchermoTeraApp(options = {}) {
       }
       let dataUrl;
       try {
-        const buf = fs.readFileSync(photoPath(rec.id));
+        const buf = fs.readFileSync(existingPhotoPath(rec) || photoPathForRecord(rec));
         dataUrl = `data:image/jpeg;base64,${buf.toString('base64')}`;
       } catch (err) {
         summary.notSent++;
@@ -572,7 +646,7 @@ export function createSchermoTeraApp(options = {}) {
   function prunePendingPhotos() {
     for (const id of Array.from(pendingPhotos.keys())) {
       const rec = core.state.records.find((r) => r.id === id);
-      if (!rec || !fs.existsSync(photoPath(id))) pendingPhotos.delete(id);
+      if (!rec || !existingPhotoPath(rec)) pendingPhotos.delete(id);
     }
   }
 
@@ -632,7 +706,8 @@ export function createSchermoTeraApp(options = {}) {
   async function applyOutcome(outcome) {
     if (!outcome) return outcome;
     if (outcome.cleared) {
-      for (const r of outcome.cleared) deletePhoto(r.id);
+      for (const r of outcome.cleared) deletePhotoOfRecord(r);
+      pendingPhotos.clear();
     }
     if (outcome.uploadLines) {
       if (outcome.uploadLines.length === 0) {
@@ -868,18 +943,30 @@ export function createSchermoTeraApp(options = {}) {
 
     if (method === 'POST' && pathname === '/api/memory/clear') {
       try {
+        const body = await readJson(req, 16 * 1024);
+        const keepPhotos = body.keepPhotos === true;
+        if (keepPhotos) {
+          // Migra eventuali foto legacy id.jpg -> file stabile per codice prima di svuotare.
+          for (const r of core.state.records) migratePhotoForRecord(r);
+        }
         const removed = core.clearMemory();
-        for (const r of removed) deletePhoto(r.id);
+        pendingPhotos.clear();
+        if (!keepPhotos) {
+          for (const r of removed) deletePhotoOfRecord(r);
+          deleteAllPhotos();
+        }
         const history = core.pushHistory({
           status: 'config',
           group: 'Modalità e memoria',
           label: 'COMANDO: Cancella tutti i codici',
           raw: '%%SpecCode18',
-          message: `Memoria svuotata (${removed.length} codici eliminati).`,
+          message: keepPhotos
+            ? `Memoria svuotata (${removed.length} codici eliminati); foto prodotto mantenute.`
+            : `Memoria svuotata (${removed.length} codici eliminati) e foto cancellate.`,
         });
         saveState();
         broadcast();
-        sendJson(res, 200, { ok: true, data: { cleared: removed.length, history }, state: statePayload() });
+        sendJson(res, 200, { ok: true, data: { cleared: removed.length, keepPhotos, history }, state: statePayload() });
       } catch (err) {
         sendJson(res, 500, { ok: false, message: err.message || 'Errore.' });
       }
@@ -889,7 +976,12 @@ export function createSchermoTeraApp(options = {}) {
     const photoGetMatch = /^\/api\/photo\/(\d+)$/.exec(pathname);
     if (photoGetMatch && (method === 'GET' || method === 'HEAD')) {
       const id = Number(photoGetMatch[1]);
-      const file = photoPath(id);
+      const rec = core.state.records.find((r) => r.id === id);
+      const file = rec ? existingPhotoPath(rec) : '';
+      if (!file) {
+        sendJson(res, 404, { ok: false, message: 'Foto non presente.' });
+        return;
+      }
       let stat = null;
       try { stat = fs.statSync(file); } catch { stat = null; }
       if (!stat || !stat.isFile()) {
@@ -916,10 +1008,29 @@ export function createSchermoTeraApp(options = {}) {
           for (const k of ['raw', 'refCode', 'description', 'quantity', 'lotCode', 'productionDate', 'expiryDate']) {
             if (Object.prototype.hasOwnProperty.call(body, k)) patch[k] = body[k];
           }
+          const beforeRec = core.state.records.find((r) => r.id === id);
+          const oldPhoto = beforeRec ? existingPhotoPath(beforeRec) : '';
+          const oldKey = beforeRec ? photoKeyForRecord(beforeRec) : '';
           const result = core.updateRecord(id, patch);
           if (!result.ok) {
             sendJson(res, 400, { ok: false, message: result.error || 'Modifica non valida.' });
             return;
+          }
+          if (oldPhoto) {
+            const newKeyPath = photoPathForRecord(result.record);
+            if (newKeyPath !== oldPhoto) {
+              try {
+                if (!fs.existsSync(newKeyPath)) fs.copyFileSync(oldPhoto, newKeyPath);
+              } catch { /* ignore */ }
+              const stillUsed = core.state.records.some((r) => r.id !== id && photoKeyForRecord(r) === oldKey);
+              if (!stillUsed) {
+                try { fs.rmSync(oldPhoto, { force: true }); } catch { /* ignore */ }
+              }
+              const oldLegacy = legacyPhotoPath(id);
+              if (oldLegacy !== oldPhoto && fs.existsSync(oldLegacy)) {
+                try { fs.rmSync(oldLegacy, { force: true }); } catch { /* ignore */ }
+              }
+            }
           }
           saveState();
           broadcast();
@@ -935,7 +1046,7 @@ export function createSchermoTeraApp(options = {}) {
           sendJson(res, 404, { ok: false, message: result.error || 'Articolo non trovato.' });
           return;
         }
-        deletePhoto(id);
+        deletePhotoOfRecord(result.removed);
         saveState();
         broadcast();
         sendJson(res, 200, { ok: true, data: result, state: statePayload() });
@@ -970,7 +1081,11 @@ export function createSchermoTeraApp(options = {}) {
             sendJson(res, 400, { ok: false, message: 'Foto vuota.' });
             return;
           }
-          fs.writeFileSync(photoPath(id), buf);
+          fs.writeFileSync(photoPathForRecord(rec), buf);
+          const legacy = legacyPhotoPath(id);
+          if (legacy !== photoPathForRecord(rec) && fs.existsSync(legacy)) {
+            try { fs.rmSync(legacy, { force: true }); } catch { /* ignore */ }
+          }
           saveState();
           broadcast();
           sendJson(res, 200, { ok: true, data: { id, hasPhoto: true }, state: statePayload() });
@@ -987,7 +1102,7 @@ export function createSchermoTeraApp(options = {}) {
         return;
       }
       if (method === 'GET' || method === 'HEAD') {
-        const file = photoPath(id);
+        const file = existingPhotoPath(rec) || photoPathForRecord(rec);
         let stat = null;
         try { stat = fs.statSync(file); } catch { stat = null; }
         if (!stat || !stat.isFile()) {

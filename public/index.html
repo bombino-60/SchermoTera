@@ -142,6 +142,18 @@
     </div>
   </div>
 
+  <div class="modal-overlay hidden" id="clearOverlay" role="dialog" aria-modal="true">
+    <div class="info-modal clear-modal">
+      <div class="info-title">Cancella memoria</div>
+      <div class="info-message" id="clearMessage">Vuoi cancellare anche le foto prodotto?</div>
+      <div class="clear-actions">
+        <button type="button" class="clear-choice danger" id="clearDeletePhotosBtn">Cancella anche le foto</button>
+        <button type="button" class="clear-choice keep" id="clearKeepPhotosBtn">Cancella memoria e mantieni le foto</button>
+        <button type="button" class="clear-choice cancel" id="clearCancelBtn">Annulla</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
   <script src="/app.js"></script>
 </body>
