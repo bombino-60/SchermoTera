@@ -86,7 +86,7 @@ I pulsanti in alto sono tre: sopra **Inventario** (piccolo, **blu**) e **Cancell
 - `data/photos/<id>.jpg`: foto prodotto
 - `data/outbox/*.txt`: file prodotti da **Invia al PC**
 
-La pagina si aggiorna in tempo reale con Server-Sent Events (`/api/events`).
+La pagina si aggiorna in tempo reale con Server-Sent Events (`/api/events`). Il layout e' **mobile-first responsive**: colonna compatta su cellulare verticale, piu' ampia su tablet verticale, due colonne su tablet orizzontale (comandi e inserimento a sinistra, MEMORIA a destra) mantenendo la gerarchia dei pulsanti.
 
 ## API principali
 

@@ -11,6 +11,14 @@ Spunta `[x]` man mano.
 - [ ] **Scarica pistola** è **verde**.
 - [ ] I pulsanti hanno aspetto realistico (gradiente, ombra, effetto premuto).
 
+## 1b. Responsive mobile-first (telefono e tablet)
+- [ ] Su cellulare in verticale (es. 390×844) tutto sta nello schermo, nessuno scroll orizzontale.
+- [ ] Su cellulare piccolo (es. 320×568) non ci sono sovrapposizioni o tagli; il dettaglio scorre e SALVA/CHIUDI restano visibili.
+- [ ] Su tablet verticale (es. 768×1024) la pagina usa una colonna piu' larga e comoda al tocco, senza scroll orizzontale.
+- [ ] Su tablet orizzontale (es. 1024×768) i comandi restano in ordine: Inventario/Cancella sopra, Scarica pistola sotto, poi inserimento manuale/cronologia a sinistra e MEMORIA a destra.
+- [ ] Il dettaglio codice su tablet si adatta (piu' largo) e resta scorrevole con SALVA/CHIUDI visibili.
+- [ ] I campi hanno dimensione testo >= 16px su mobile (niente zoom automatico iOS) e i pulsanti restano facili da toccare.
+
 ## 2. Luce di stato in alto
 - [ ] Con **CRI Magazzino spento/non rilevato** la luce è **gialla**.
 - [ ] Con **CRI Magazzino acceso ma bloccato/in login** la luce è **gialla**.
