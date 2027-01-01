@@ -111,6 +111,11 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.match(html, /id="clearDeletePhotosBtn"/);
     assert.match(html, /id="readingsOverlay"/);
     assert.match(html, /id="readingsList"/);
+    assert.match(html, /id="menuBackdrop"/);
+    assert.match(html, /id="menuDrawer"|class="menu-drawer/);
+    assert.match(html, /id="infoBtn"/);
+    assert.match(html, /id="menuInfoView"/);
+    assert.match(html, /id="infoBackBtn"/);
     assert.match(html, /class="action-btn blue" id="inventoryBtn"/);
     assert.match(html, /class="action-btn red" id="clearBtn"/);
     assert.match(html, /class="action-btn green wide" id="pistolBtn"/);

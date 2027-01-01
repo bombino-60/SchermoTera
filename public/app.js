@@ -645,13 +645,36 @@
     }
   }
 
+  function showMenuMain() {
+    $('menuMainView').classList.remove('hidden');
+    $('menuInfoView').classList.add('hidden');
+  }
+
+  function showMenuInfo() {
+    $('menuMainView').classList.add('hidden');
+    $('menuInfoView').classList.remove('hidden');
+  }
+
+  function openMenu() {
+    showMenuMain();
+    $('menuBackdrop').classList.remove('hidden');
+    $('menuPanel').classList.remove('hidden');
+    document.body.classList.add('menu-open');
+  }
+
+  function closeMenu() {
+    $('menuBackdrop').classList.add('hidden');
+    $('menuPanel').classList.add('hidden');
+    document.body.classList.remove('menu-open');
+  }
+
   async function saveReading() {
     const btn = $('saveReadingBtn');
     btn.disabled = true;
     try {
       const res = await api('/api/readings/save', { method: 'POST', body: '{}' });
       const out = res.data || {};
-      $('menuPanel').classList.add('hidden');
+      closeMenu();
       showToast(`Rilevazione salvata sul PC: ${out.fileName} (${out.count ?? 0} letture).`, 6000);
     } catch (err) {
       showToast(err.message || 'Salvataggio rilevazione non riuscito.', 5500);
@@ -672,7 +695,7 @@
   }
 
   async function openReadingsModal() {
-    $('menuPanel').classList.add('hidden');
+    closeMenu();
     const list = $('readingsList');
     list.innerHTML = '';
     $('readingsDir').textContent = 'Caricamento elenco dal PC…';
@@ -756,10 +779,11 @@
       historyOpen = !historyOpen;
       renderHistory();
     });
-    $('menuBtn').addEventListener('click', () => {
-      $('menuPanel').classList.toggle('hidden');
-    });
-    $('menuClose').addEventListener('click', () => $('menuPanel').classList.add('hidden'));
+    $('menuBtn').addEventListener('click', openMenu);
+    $('menuClose').addEventListener('click', closeMenu);
+    $('menuBackdrop').addEventListener('click', closeMenu);
+    $('infoBtn').addEventListener('click', showMenuInfo);
+    $('infoBackBtn').addEventListener('click', showMenuMain);
     $('saveReadingBtn').addEventListener('click', saveReading);
     $('loadReadingBtn').addEventListener('click', () => { void openReadingsModal(); });
     $('readingsCancelBtn').addEventListener('click', closeReadingsModal);
@@ -789,7 +813,7 @@
         else if (!$('clearOverlay').classList.contains('hidden')) closeClearModal();
         else if (!$('infoOverlay').classList.contains('hidden')) closePopup();
         else if (!$('detailOverlay').classList.contains('hidden')) closeDetail();
-        else $('menuPanel').classList.add('hidden');
+        else closeMenu();
       }
     });
   }

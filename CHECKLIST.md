@@ -71,7 +71,9 @@ Spunta `[x]` man mano.
 - [ ] La MEMORIA e le foto restano dopo la chiusura/riavvio di SchermoTera.
 
 ## 5b. Menu ☰: salva/carica rilevazione sul PC e cancella cronologia
-- [ ] Nel menu ☰ ci sono le voci **Salva rilevazione** e **Carica rilevazione**.
+- [ ] Il menu ☰ si apre come **drawer/layer sopra la pagina** (sfondo oscurato, scorrimento pagina bloccato), classico menu da cellulare; si chiude con X, toccando fuori o con Esc.
+- [ ] Le voci del menu sono, nell'ordine: **Salva rilevazione**, **Carica rilevazione**, **Info** (ultima).
+- [ ] **Info** mostra versione SchermoTera, pagine sul cellulare (URL), modalità, pistola TCP, cattura HID, stato Magazzino e cartella rilevazioni sul PC; si torna al menu con Indietro.
 - [ ] **Salva rilevazione** salva un file di testo **sul PC** nella cartella dati `rilevazioni` (es. `%LOCALAPPDATA%\SchermoTera\data\rilevazioni` o `data\rilevazioni`), nome `SchermoTera-rilevazione-AAAAMMGG-HHMMSS.txt`, senza scaricare nulla sul telefono.
 - [ ] Il file contiene codice, quantità, descrizione, Ref., lotto, date e data/ora ed è leggibile/modificabile sul PC.
 - [ ] **Carica rilevazione** mostra l'elenco dei file salvati sul PC; scegliendone uno rimette le letture in MEMORIA mantenendo quantità, descrizione, Ref., lotto, date e data/ora.

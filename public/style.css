@@ -67,21 +67,45 @@ body {
   background: var(--panel-2); border-radius: 9px; padding: 5px 8px;
 }
 
-.menu-panel {
-  background: var(--panel); border: 1px solid var(--stroke); border-radius: 12px;
-  padding: 10px 12px; margin-bottom: 10px; font-size: 12px; color: var(--muted);
+/* Menu classico da cellulare: drawer laterale sopra la pagina con sfondo oscurato */
+.menu-backdrop {
+  position: fixed; inset: 0; background: rgba(2, 6, 15, .66); z-index: 90;
+  animation: menuFadeIn .16s ease-out;
 }
-.menu-title { color: var(--text); font-weight: 700; margin-bottom: 5px; }
-.menu-line { margin: 3px 0; word-break: break-word; }
-.menu-action {
-  margin-top: 8px; border: 1px solid var(--stroke); background: var(--panel-2); color: var(--text);
-  border-radius: 9px; padding: 9px 10px; font-size: 13px; font-weight: 700; cursor: pointer;
-  font-family: inherit; width: 100%;
+.menu-drawer {
+  position: fixed; top: 0; left: 0; bottom: 0; z-index: 91;
+  width: min(320px, 86vw); max-width: 86vw;
+  background: var(--panel); border-right: 1px solid var(--stroke);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, .55);
+  padding: max(14px, env(safe-area-inset-top)) 12px calc(18px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; overflow-y: auto;
+  animation: menuSlideIn .18s ease-out;
 }
-.menu-file-actions { display: flex; flex-direction: column; gap: 0; margin-top: 8px; }
-.menu-file-actions .menu-action { margin-top: 0; }
-.menu-file-actions .menu-action + .menu-action { margin-top: 6px; }
-.menu-file-actions .menu-action:active { background: var(--panel-3); }
+.menu-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 12px; }
+.menu-title { color: var(--text); font-size: 18px; font-weight: 800; margin: 0; }
+.menu-close-btn {
+  border: 1px solid var(--stroke); background: var(--panel-2); color: var(--text);
+  width: 38px; height: 38px; border-radius: 10px; font-size: 17px; font-weight: 700;
+  cursor: pointer; flex: none; line-height: 1;
+}
+.menu-close-btn:active { background: var(--panel-3); }
+.menu-drawer-body { display: flex; flex-direction: column; gap: 8px; }
+.menu-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  border: 1px solid var(--stroke); background: var(--panel-2); color: var(--text);
+  border-radius: 11px; padding: 14px 14px; font-family: inherit; font-size: 15px; font-weight: 700;
+  cursor: pointer; text-align: left;
+}
+.menu-item:hover { border-color: #3b82f6; }
+.menu-item:active { background: var(--panel-3); }
+.menu-chevron { color: var(--orange); font-size: 20px; line-height: 1; font-weight: 800; }
+.menu-back { color: var(--muted); font-size: 14px; }
+.menu-back .menu-chevron { margin-right: 2px; }
+.menu-info-head { color: var(--text); font-size: 15px; font-weight: 800; margin: 8px 2px 4px; }
+.menu-line { margin: 5px 2px; font-size: 12px; color: var(--muted); word-break: break-word; }
+@keyframes menuFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes menuSlideIn { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+body.menu-open { overflow: hidden; }
 
 .content { display: flex; flex-direction: column; gap: 10px; }
 .controls-collapsible { display: flex; flex-direction: column; gap: 10px; }

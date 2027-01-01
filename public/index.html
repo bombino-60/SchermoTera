@@ -19,17 +19,25 @@
       <span class="battery-pill" id="batteryPill" title="Stato">100%</span>
     </header>
 
-    <div class="menu-panel hidden" id="menuPanel">
-      <div class="menu-title">SchermoTera <span id="verLabel"></span></div>
-      <div class="menu-line" id="serverUrls"></div>
-      <div class="menu-line" id="serverListen"></div>
-      <div class="menu-file-actions">
-        <button type="button" class="menu-action" id="saveReadingBtn">Salva rilevazione</button>
-        <button type="button" class="menu-action" id="loadReadingBtn">Carica rilevazione</button>
+    <div class="menu-backdrop hidden" id="menuBackdrop"></div>
+    <aside class="menu-drawer hidden" id="menuPanel" aria-label="Menu">
+      <div class="menu-drawer-head">
+        <div class="menu-title">Menu</div>
+        <button type="button" class="menu-close-btn" id="menuClose" aria-label="Chiudi menu">✕</button>
       </div>
-      <div class="menu-line" id="readingsDirLine"></div>
-      <button type="button" class="menu-action" id="menuClose">Chiudi menu</button>
-    </div>
+      <div class="menu-drawer-body" id="menuMainView">
+        <button type="button" class="menu-item" id="saveReadingBtn">Salva rilevazione</button>
+        <button type="button" class="menu-item" id="loadReadingBtn">Carica rilevazione</button>
+        <button type="button" class="menu-item" id="infoBtn"><span>Info</span><span class="menu-chevron" aria-hidden="true">›</span></button>
+      </div>
+      <div class="menu-drawer-body hidden" id="menuInfoView">
+        <button type="button" class="menu-item menu-back" id="infoBackBtn"><span class="menu-chevron" aria-hidden="true">‹</span><span>Indietro</span></button>
+        <div class="menu-info-head">SchermoTera <span id="verLabel"></span></div>
+        <div class="menu-line" id="serverUrls"></div>
+        <div class="menu-line" id="serverListen"></div>
+        <div class="menu-line" id="readingsDirLine"></div>
+      </div>
+    </aside>
 
     <main class="content">
       <div class="controls-collapsible" id="controlsBlock">
