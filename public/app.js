@@ -96,7 +96,9 @@
       : 'Cattura HID globale non attiva';
     const modeText = state.mode === 'realtime' ? 'Tempo reale (invio immediato al PC)' : 'Memorizzazione';
     const mz = state.magazzino || {};
-    const mzText = mz.detected ? `CRI Magazzino rilevato${mz.name ? ` (${mz.name})` : ''}` : 'CRI Magazzino non rilevato';
+    const mzText = mz.detected && mz.ready
+      ? `CRI Magazzino pronto${mz.name ? ` (${mz.name})` : ''}`
+      : (mz.detected ? 'CRI Magazzino bloccato/in login' : 'CRI Magazzino non rilevato');
     listen.textContent = `Modalità: ${modeText} · Pistola TCP: ${state.scannerPort || 'non attivo'} · ${hidText} · ${mzText}`;
     $('serverListen').innerHTML = '';
     $('serverListen').appendChild(listen);
@@ -106,12 +108,14 @@
     if (!state) return;
     const mz = state.magazzino || {};
     const led = $('ledDot');
-    if (mz.detected) {
+    if (mz.detected && mz.ready) {
       led.classList.remove('warn');
-      led.title = `CRI Magazzino rilevato${mz.name ? `: ${mz.name}` : ''}`;
+      led.title = `CRI Magazzino pronto${mz.name ? `: ${mz.name}` : ''}`;
     } else {
       led.classList.add('warn');
-      led.title = 'CRI Magazzino non rilevato';
+      led.title = mz.detected
+        ? 'CRI Magazzino bloccato o in login: sbloccalo per inviare'
+        : 'CRI Magazzino non rilevato';
     }
     $('batteryPill').textContent = `${state.battery ?? 100}%`;
     const n = state.records.length;

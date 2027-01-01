@@ -116,8 +116,10 @@ export function createSchermoTeraApp(options = {}) {
   let actualScannerPort = null;
   let helperStatus = { active: false };
   let hidChild = null;
-  let magazzinoStatus = { detected: false, name: '', host: '', port: 0, checkedAt: 0 };
+  let magazzinoStatus = { detected: false, ready: false, name: '', host: '', port: 0, checkedAt: 0 };
   let magazzinoTimer = null;
+  const pendingPhotos = new Map(); // recordId -> { attempts, firstAt }
+  let pendingPhotoTimer = null;
   let log = options.log || ((...a) => console.log(...a));
   const typerExe = options.typeExe || process.env.SCHERMOTERA_TYPE_EXE || path.join(__dirname, 'dist', 'SchermoTera-Type.exe');
 
@@ -316,17 +318,50 @@ export function createSchermoTeraApp(options = {}) {
     return null;
   }
 
+  /** Magazzino risponde ma e' sbloccato/in login? Lo verifica una richiesta non invasiva
+   *  a /api/tera-photo con corpo vuoto: 423 SESSION_LOCKED = bloccato; altri 4xx = sbloccato. */
+  async function probeMagazzinoReady(srv) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 1500);
+      let res;
+      try {
+        res = await fetch(`http://${srv.host}:${srv.port}/api/tera-photo`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json; charset=utf-8', Accept: 'application/json' },
+          body: JSON.stringify({ code: '', name: '', dataUrl: '', overwrite: false }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(t);
+      }
+      let json = null;
+      try { json = await res.json(); } catch { json = null; }
+      if (res.status === 423 || (json && json.code === 'SESSION_LOCKED')) return false;
+      if (res.status === 0 || res.status >= 500) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function refreshMagazzinoStatus() {
     let srv = null;
     try { srv = await findMagazzinoServer(); } catch { srv = null; }
-    const next = srv
-      ? { detected: true, name: srv.name || srv.host, host: srv.host, port: srv.port, checkedAt: Date.now() }
-      : { detected: false, name: '', host: '', port: 0, checkedAt: Date.now() };
+    let next;
+    if (srv) {
+      const ready = await probeMagazzinoReady(srv);
+      next = { detected: true, ready, name: srv.name || srv.host, host: srv.host, port: srv.port, checkedAt: Date.now() };
+    } else {
+      next = { detected: false, ready: false, name: '', host: '', port: 0, checkedAt: Date.now() };
+    }
     const changed = next.detected !== magazzinoStatus.detected
+      || next.ready !== magazzinoStatus.ready
       || next.name !== magazzinoStatus.name
       || next.port !== magazzinoStatus.port;
     magazzinoStatus = next;
     if (changed) broadcast();
+    if (next.ready && pendingPhotos.size > 0) schedulePendingPhotoRetry(300);
     return next;
   }
 
@@ -393,6 +428,9 @@ export function createSchermoTeraApp(options = {}) {
       magazzino = { sent: true };
     }
     const photoSync = await syncPhotosToMagazzino(false);
+    if (photoSync && Array.isArray(photoSync.notFoundIds) && photoSync.notFoundIds.length > 0) {
+      addPendingPhotos(photoSync.notFoundIds);
+    }
     const suffix = photoSyncSuffix(photoSync);
     if (suffix) message += suffix;
     return {
@@ -421,10 +459,11 @@ export function createSchermoTeraApp(options = {}) {
     }
   }
 
-  async function syncPhotosToMagazzino(overwrite = false) {
+  async function syncPhotosToMagazzino(overwrite = false, filterIds = null) {
     const unique = new Map();
     for (const rec of core.state.records) {
       if (!rec || !fs.existsSync(photoPath(rec.id))) continue;
+      if (filterIds && !filterIds.has(rec.id)) continue;
       const key = String(rec.raw || rec.code || rec.id);
       if (unique.has(key)) continue;
       unique.set(key, rec);
@@ -440,6 +479,7 @@ export function createSchermoTeraApp(options = {}) {
       notSent: 0,
       conflicts: [],
       details: [],
+      notFoundIds: [],
       note: '',
     };
     if (unique.size === 0) return summary;
@@ -504,6 +544,7 @@ export function createSchermoTeraApp(options = {}) {
       }
       if (r.status === 404 || json.code === 'ITEM_NOT_FOUND') {
         summary.notSent++;
+        summary.notFoundIds.push(rec.id);
         summary.details.push(`${rec.raw || rec.id}: articolo non trovato in Magazzino`);
         continue;
       }
@@ -523,6 +564,66 @@ export function createSchermoTeraApp(options = {}) {
     if (ps.conflicts.length > 0) parts.push(`già presenti: ${ps.conflicts.length}`);
     if (ps.notSent > 0) parts.push(`non inviate: ${ps.notSent}`);
     return ` · ${parts.join(', ')}`;
+  }
+
+  function prunePendingPhotos() {
+    for (const id of Array.from(pendingPhotos.keys())) {
+      const rec = core.state.records.find((r) => r.id === id);
+      if (!rec || !fs.existsSync(photoPath(id))) pendingPhotos.delete(id);
+    }
+  }
+
+  function addPendingPhotos(ids) {
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    for (const id of ids) {
+      if (!pendingPhotos.has(id)) pendingPhotos.set(id, { attempts: 0, firstAt: Date.now() });
+    }
+    schedulePendingPhotoRetry(3500);
+  }
+
+  function schedulePendingPhotoRetry(delayMs = 4000) {
+    prunePendingPhotos();
+    if (pendingPhotos.size === 0) return;
+    if (pendingPhotoTimer) return; // gia' programmato
+    pendingPhotoTimer = setTimeout(() => {
+      pendingPhotoTimer = null;
+      void retryPendingPhotos();
+    }, Math.max(500, delayMs));
+    if (typeof pendingPhotoTimer.unref === 'function') pendingPhotoTimer.unref();
+  }
+
+  async function retryPendingPhotos() {
+    prunePendingPhotos();
+    if (pendingPhotos.size === 0) return;
+    if (!magazzinoStatus.detected || !magazzinoStatus.ready) {
+      schedulePendingPhotoRetry(4000);
+      return;
+    }
+    const MAX_ATTEMPTS = 150; // ~10 minuti a 4 s
+    for (const [id, info] of Array.from(pendingPhotos.entries())) {
+      info.attempts += 1;
+      if (info.attempts > MAX_ATTEMPTS) pendingPhotos.delete(id);
+    }
+    const ids = new Set(Array.from(pendingPhotos.keys()));
+    if (ids.size === 0) return;
+    try {
+      const ps = await syncPhotosToMagazzino(false, ids);
+      if (!ps.available) {
+        schedulePendingPhotoRetry(4000);
+        return;
+      }
+      const failedNotFound = new Set(ps.notFoundIds || []);
+      // Considera risolti i record la cui foto e' stata inviata o gestita (non piu' 404).
+      for (const id of Array.from(ids)) {
+        if (!failedNotFound.has(id)) pendingPhotos.delete(id);
+      }
+      // Deduplica per codice: se una stessa foto e' fallita per codice diverso non insistere a vuoto.
+      if (ps.conflicts.length > 0) pendingPhotos.clear();
+      if (pendingPhotos.size > 0) schedulePendingPhotoRetry(4000);
+      else broadcast();
+    } catch {
+      schedulePendingPhotoRetry(5000);
+    }
   }
 
   async function applyOutcome(outcome) {
@@ -916,7 +1017,7 @@ export function createSchermoTeraApp(options = {}) {
     // Rilevamento CRI Magazzino acceso (pallino blu/giallo nella pagina).
     try { await refreshMagazzinoStatus(); } catch { /* ignore */ }
     const magPoll = Number(process.env.SCHERMOTERA_MAGAZZINO_POLL_MS);
-    const magPollMs = Number.isFinite(magPoll) && magPoll >= 1000 ? Math.round(magPoll) : 4000;
+    const magPollMs = Number.isFinite(magPoll) && magPoll >= 1000 ? Math.round(magPoll) : 2000;
     if (options.magazzinoPort !== 0) {
       magazzinoTimer = setInterval(() => { void refreshMagazzinoStatus(); }, magPollMs);
       if (typeof magazzinoTimer.unref === 'function') magazzinoTimer.unref();
@@ -1026,6 +1127,10 @@ export function createSchermoTeraApp(options = {}) {
     if (magazzinoTimer) {
       try { clearInterval(magazzinoTimer); } catch { /* ignore */ }
       magazzinoTimer = null;
+    }
+    if (pendingPhotoTimer) {
+      try { clearTimeout(pendingPhotoTimer); } catch { /* ignore */ }
+      pendingPhotoTimer = null;
     }
     if (hidChild) {
       try { hidChild.kill(); } catch { /* ignore */ }

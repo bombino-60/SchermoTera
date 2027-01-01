@@ -246,6 +246,12 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
         }
         if (req.method === 'POST' && req.url === '/api/tera-photo') {
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          // Sonda di stato SchermoTera (corpo vuoto): nessun salvataggio, solo controllo sessione sbloccata.
+          if (!body.code) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, code: 'VALIDATION', message: 'Codice prodotto mancante.' }));
+            return;
+          }
           received.push(body);
           if (existing && !body.overwrite) {
             res.writeHead(409, { 'Content-Type': 'application/json' });
@@ -338,9 +344,10 @@ describe('SchermoTera invio foto a CRI Magazzino dopo "Invia al PC"', () => {
     assert.equal(schermoReceived[1].text, '8055136822059**Vspe**\n899989657');
   });
 
-  it('rileva CRI Magazzino acceso per il pallino della pagina', async () => {
+  it('rileva CRI Magazzino acceso e pronto (sbloccato) per la luce della pagina', async () => {
     const st = await (await fetch(`${base}/api/state`)).json();
     assert.equal(st.data.magazzino.detected, true);
+    assert.equal(st.data.magazzino.ready, true);
     assert.equal(st.data.magazzino.name, 'Magazzino Test');
   });
 
