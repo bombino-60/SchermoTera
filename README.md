@@ -1,5 +1,13 @@
 # SchermoTera
 
+## Download rapido (GitHub Releases)
+
+Ultimo eseguibile standalone: **https://github.com/bombino-60/SchermoTera/releases/latest**
+
+Scarica **SchermoTera.exe** e avvialo con doppio clic: e' un unico file, non richiede installazione ne' Node.js installato (il runtime e' incluso nell'exe). Funziona su Windows 10/11; alla prima apertura consenti 
+ode.exe nel firewall sulle reti private. I dati (memoria, foto, outbox) sono salvati in %LOCALAPPDATA%\SchermoTera\data; il runtime viene estratto una sola volta in %LOCALAPPDATA%\SchermoTera\runtime. Per aggiornare basta sostituire SchermoTera.exe. Per i pulsanti Inventario / Scarica pistola serve CRI Magazzino aggiornato, aperto e sbloccato sullo stesso PC.
+
+
 Schermo web per **pistola Tera D5100**: il PC resta in ascolto dei codici, li elabora come l'app TeraD5100e e mostra una schermata virtuale che si apre dal cellulare (in verticale) sulla rete locale.
 
 La pagina ricalca l'app scanner Tera D5100 **senza mirino e senza pulsante GRILLETTO** (la lettura arriva dalla pistola) e permette di completare i dati dell'articolo come nel dettaglio dell'app: quantità, descrizione, lotto, data di produzione, data di scadenza e foto prodotto.
@@ -125,6 +133,8 @@ SchermoTera/
 ├─ windows/SchermoTeraTyper.cs  sorgente simulatore tastiera HID (SendInput)
 ├─ dist/SchermoTera-Type.exe    eseguibile compilato per "Invia al PC"
 ├─ windows/SchermoTeraHidCapture.cs  intercettatore globale HID (WH_KEYBOARD_LL)
+├─ windows/SchermoTeraLauncher.cs    launcher dell'exe standalone (estrae runtime+app e avvia node)
+├─ scripts/build-standalone.ps1       compila release/SchermoTera.exe con Node.js incluso
 ├─ dist/SchermoTera-HidCapture.exe   eseguibile cattura globale pistola USB HID
 ├─ scripts/build-hidcapture.ps1 compilazione helper HID con csc
 ├─ scripts/build-typer.ps1      compilazione exe con csc (.NET Framework 4.x)

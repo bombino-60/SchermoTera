@@ -541,14 +541,30 @@ namespace SchermoTeraHidCapture
 
         private void HeartbeatLoop()
         {
+            int failures = 0;
             while (running)
             {
-                try { PostStatus(); } catch { }
+                bool ok = false;
+                try { ok = PostStatus(); } catch { ok = false; }
+                if (ok)
+                {
+                    failures = 0;
+                }
+                else
+                {
+                    failures++;
+                    // Se SchermoTera non risponde piu' (chiuso/crash), l'helper si chiude da solo
+                    // per non lasciare un hook tastiera orfano sul PC.
+                    if (failures >= 5)
+                    {
+                        try { Environment.Exit(0); } catch { break; }
+                    }
+                }
                 try { Thread.Sleep(2500); } catch { break; }
             }
         }
 
-        private void PostStatus()
+        private bool PostStatus()
         {
             try
             {
@@ -559,12 +575,12 @@ namespace SchermoTeraHidCapture
                     + ",\"lastCode\":\"" + JsonEsc(s.LastCode) + "\""
                     + ",\"lastAt\":\"" + JsonEsc(s.LastAt) + "\""
                     + ",\"lastError\":\"" + JsonEsc(s.LastError) + "\"}";
-                PostJson("/api/hid/status", body, 1500);
+                return PostJson("/api/hid/status", body, 1500);
             }
-            catch { }
+            catch { return false; }
         }
 
-        private void PostJson(string path, string json, int timeoutMs)
+        private bool PostJson(string path, string json, int timeoutMs)
         {
             HttpWebRequest req = null;
             try
@@ -586,6 +602,7 @@ namespace SchermoTeraHidCapture
                         if (rs != null) { byte[] tmp = new byte[1024]; rs.Read(tmp, 0, tmp.Length); }
                     }
                 }
+                return true;
             }
             catch (Exception e)
             {
@@ -594,6 +611,7 @@ namespace SchermoTeraHidCapture
                 {
                     processor.stats.LastError = "SchermoTera non raggiungibile: " + e.Message;
                 }
+                return false;
             }
         }
 
