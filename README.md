@@ -46,7 +46,7 @@ Nella card **Invia codice a mano (test)** inserisci un codice e premi **Invia**.
 - codici GS1 (Data Matrix/GS1-128): GTIN, lotto, scadenza, produzione e quantità AI 37/30
 - comandi Tera: `%%SpecCode11` (Memorizzazione), `%%SpecCode10` (Tempo reale: ogni codice viene digitato subito al PC nella pagina Magazzino aperta), `%%SpecCode17` (Record totali), `%%SpecCode16` (Invia al PC), `%%SpecCode18` (Cancella memoria)
 
-Toccando una riga in **MEMORIA** si apre il dettaglio: il **Codice decodificato** è modificabile per correzione, sotto c'è il campo **Ref.**; puoi modificare **Lotto**, **Data di produzione**, **Data di scadenza**, **Quantità**, **Descrizione articolo**, scattare/caricare la **Foto prodotto** (fotocamera del cellulare) e rimuoverla con la X.
+Toccando una riga in **MEMORIA** si apre il dettaglio: il **Codice decodificato** è modificabile per correzione, sotto c'è il campo **Ref.** (trasmesso a CRI Magazzino nel marcatore `{R:...}` e ricevuto nell'anteprima/articolo di Scarico pistola e nell'import inventario); puoi modificare **Lotto**, **Data di produzione**, **Data di scadenza**, **Quantità**, **Descrizione articolo**, scattare/caricare la **Foto prodotto** (fotocamera del cellulare) e rimuoverla con la X.
 
 I pulsanti in alto sono tre: sopra **Inventario** (piccolo, **blu**) e **Cancella** (piccolo, **rosso**), sotto **Scarica pistola** (largo, **verde**).
 

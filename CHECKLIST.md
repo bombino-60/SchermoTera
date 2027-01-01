@@ -50,6 +50,7 @@ Spunta `[x]` man mano.
 - [ ] Ogni riga mostra quantità, codice, eventuale descrizione, data/ora, lotto/scadenza/foto.
 - [ ] Toccando una riga si apre il **Dettaglio codice**.
 - [ ] Il **Codice decodificato** è modificabile per correggere il codice rilevato; sotto c'è il campo **Ref.**.
+- [ ] Il **Ref.** viene trasmesso a CRI Magazzino (marcatore `{R:...}`): in **Scarico pistola** compare nella colonna **Ref** dell'anteprima ed è modificabile/salvato nell'articolo alla registrazione; in **Inventario** aggiorna il Ref dell'articolo importato.
 - [ ] La riga ridondante "Codice" sotto Lotto e date è stata rimossa.
 - [ ] Nel dettaglio si possono modificare **Quantità** (1–999999), **Descrizione** (max 200), **Lotto**, **Data di produzione**, **Data di scadenza**.
 - [ ] **SALVA** salva le modifiche e le ritrovi riaprendo il dettaglio.
