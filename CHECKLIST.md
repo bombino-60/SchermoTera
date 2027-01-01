@@ -70,6 +70,13 @@ Spunta `[x]` man mano.
 - [ ] La **X** sulla riga in MEMORIA rimuove solo quella riga (e la sua foto).
 - [ ] La MEMORIA e le foto restano dopo la chiusura/riavvio di SchermoTera.
 
+## 5b. Menu ☰: salva/carica rilevazione e cancella cronologia
+- [ ] Nel menu ☰ ci sono le voci **Salva rilevazione** e **Carica rilevazione**.
+- [ ] **Salva rilevazione** scarica un file di testo `SchermoTera-rilevazione-AAAAMMGG-HHMMSS.txt` con tutte le letture (codice, quantità, descrizione, Ref., lotto, date, data/ora).
+- [ ] **Carica rilevazione** apre il file di testo scelto e rimette le letture in MEMORIA mantenendo quantità, descrizione, Ref., lotto, date e data/ora.
+- [ ] Il file è di testo leggibile/editable e ricaricabile anche dopo aver cancellato la memoria.
+- [ ] In **CRONOLOGIA LETTURE** espansa compare il pulsante **Cancella cronologia** (con conferma); svuota solo la cronologia e lascia intatta la MEMORIA.
+
 ## 6. Pulsante **Inventario** (blu)
 - [ ] Con MEMORIA vuota mostra “Memoria vuota: nessun codice da inviare”.
 - [ ] Con CRI Magazzino spento/bloccato mostra un errore chiaro e non perde i codici.

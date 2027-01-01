@@ -75,8 +75,13 @@ body {
 .menu-line { margin: 3px 0; word-break: break-word; }
 .menu-action {
   margin-top: 8px; border: 1px solid var(--stroke); background: var(--panel-2); color: var(--text);
-  border-radius: 9px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+  border-radius: 9px; padding: 9px 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+  font-family: inherit; width: 100%;
 }
+.menu-file-actions { display: flex; flex-direction: column; gap: 0; margin-top: 8px; }
+.menu-file-actions .menu-action { margin-top: 0; }
+.menu-file-actions .menu-action + .menu-action { margin-top: 6px; }
+.menu-file-actions .menu-action:active { background: var(--panel-3); }
 
 .content { display: flex; flex-direction: column; gap: 10px; }
 .controls-collapsible { display: flex; flex-direction: column; gap: 10px; }
@@ -208,6 +213,13 @@ body {
 .hist-raw { font-size: 12px; font-weight: 600; color: var(--text); margin-top: 2px; word-break: break-all; }
 .hist-wire { font-size: 11px; color: var(--amber); margin-top: 2px; word-break: break-all; white-space: pre-wrap; }
 .hist-msg { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.history-clear-btn {
+  width: 100%; margin-top: 10px; border: 1px solid rgba(248, 113, 113, .55);
+  background: var(--panel-3); color: var(--red); border-radius: 10px; padding: 10px 12px;
+  font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.history-clear-btn:active { background: rgba(248, 113, 113, .14); }
+.history-clear-btn:disabled { opacity: .45; cursor: default; }
 
 .modal-overlay {
   position: fixed; inset: 0; background: rgba(2, 6, 15, .78); display: flex;

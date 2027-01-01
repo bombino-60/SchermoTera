@@ -112,6 +112,40 @@ describe('SchermoTera core: elaborazione codici come TeraD5100e', () => {
     assert.equal(rec.description, 'Articolo test');
   });
 
+  it('salva/ricarica rilevazione in file di testo e cancella cronologia', () => {
+    const core = new TeraCore();
+    const out = core.processInput('8055136822059{L:LOT9|P:250102|S:281231|R:REF9}**Camice**');
+    assert.equal(out.record.refCode, 'REF9');
+    core.updateRecord(out.record.id, { quantity: 4, description: 'Camice blu' });
+    const txt = core.exportText();
+    assert.match(txt, /^# SchermoTera rilevazione v1/);
+    assert.match(txt, /codice\tcodice_visualizzato\tgs1/);
+    assert.match(txt, /8055136822059\t8055136822059\t0\t\t\t4\tCamice blu\tREF9\tLOT9\t2025-01-02\t2028-12-31\t/);
+
+    const core2 = new TeraCore();
+    const res = core2.importText(txt);
+    assert.equal(res.added, 1);
+    const rec = core2.snapshot().records[0];
+    assert.equal(rec.raw, '8055136822059');
+    assert.equal(rec.quantity, 4);
+    assert.equal(rec.description, 'Camice blu');
+    assert.equal(rec.refCode, 'REF9');
+    assert.equal(rec.lotCode, 'LOT9');
+    assert.equal(rec.productionDate, '2025-01-02');
+    assert.equal(rec.expiryDate, '2028-12-31');
+    assert.equal(rec.time, out.record.time);
+
+    // Lista semplice di codici (una riga per codice)
+    const core3 = new TeraCore();
+    assert.equal(core3.importText('80725497\n8055136822059**Test**\n').added, 2);
+
+    core2.pushHistory({ label: 'a' });
+    core2.pushHistory({ label: 'b' });
+    assert.equal(core2.clearHistory(), 2);
+    assert.equal(core2.snapshot().history.length, 0);
+    assert.equal(core2.snapshot().records.length, 1);
+  });
+
   it('tempo reale: il codice non entra in MEMORIA e produce il wire da digitare subito al PC', () => {
     const core = new TeraCore();
     core.processInput('%%SpecCode10');

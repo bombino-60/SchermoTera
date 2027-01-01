@@ -23,6 +23,11 @@
       <div class="menu-title">SchermoTera <span id="verLabel"></span></div>
       <div class="menu-line" id="serverUrls"></div>
       <div class="menu-line" id="serverListen"></div>
+      <div class="menu-file-actions">
+        <button type="button" class="menu-action" id="saveReadingBtn">Salva rilevazione</button>
+        <button type="button" class="menu-action" id="loadReadingBtn">Carica rilevazione</button>
+      </div>
+      <input type="file" id="loadReadingInput" accept=".txt,text/plain" class="hidden" />
       <button type="button" class="menu-action" id="menuClose">Chiudi menu</button>
     </div>
 
@@ -64,6 +69,7 @@
           <span class="chevron" id="historyChevron">▸</span>
         </button>
         <div id="historyBody" class="history-body hidden"></div>
+        <button type="button" class="history-clear-btn hidden" id="historyClearBtn">Cancella cronologia</button>
       </section>
     </main>
   </div>

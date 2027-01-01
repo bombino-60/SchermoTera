@@ -103,6 +103,9 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.match(html, /autofocus/);
     assert.match(html, /id="brandToggle"/);
     assert.match(html, /id="controlsBlock"/);
+    assert.match(html, /id="saveReadingBtn"/);
+    assert.match(html, /id="loadReadingBtn"/);
+    assert.match(html, /id="historyClearBtn"/);
     assert.match(html, /class="action-btn blue" id="inventoryBtn"/);
     assert.match(html, /class="action-btn red" id="clearBtn"/);
     assert.match(html, /class="action-btn green wide" id="pistolBtn"/);
@@ -205,6 +208,32 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     assert.equal(rec.description, 'Persist');
     assert.equal(rec.lotCode, 'LOT9');
     assert.equal(rec.expiryDate, '2030-12-31');
+  });
+
+  it('esporta/importa rilevazione in file di testo e cancella cronologia', async () => {
+    await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    await scan(base, '8055136822059{L:LOT9|P:250102|S:281231|R:REF9}**Camice**');
+    const exp = await (await fetch(`${base}/api/export`)).json();
+    assert.match(exp.data.fileName, /^SchermoTera-rilevazione-\d{8}-\d{6}\.txt$/);
+    assert.match(exp.data.text, /# SchermoTera rilevazione v1/);
+    assert.match(exp.data.text, /\tREF9\tLOT9\t2025-01-02\t2028-12-31\t/);
+    assert.equal(exp.data.count, 1);
+
+    const clear = await (await fetch(`${base}/api/memory/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    assert.equal(clear.state.records.length, 0);
+    const imp = await fetch(`${base}/api/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: exp.data.text }) });
+    assert.equal(imp.status, 200);
+    const impJson = await imp.json();
+    assert.equal(impJson.data.added, 1);
+    assert.equal(impJson.state.records.length, 1);
+    assert.equal(impJson.state.records[0].refCode, 'REF9');
+    assert.equal(impJson.state.records[0].lotCode, 'LOT9');
+    assert.equal(impJson.state.records[0].description, 'Camice');
+
+    const hc = await (await fetch(`${base}/api/history/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    assert.equal(hc.data.cleared >= 1, true);
+    assert.equal(hc.state.history.length, 0);
+    assert.equal(hc.state.records.length, 1);
   });
 
   it('senza Magazzino aperto Inventario/Scarica pistola restituiscono MAGAZZINO_NOT_FOUND', async () => {

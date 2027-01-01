@@ -777,6 +777,47 @@ export function createSchermoTeraApp(options = {}) {
       return;
     }
 
+    if (method === 'GET' && pathname === '/api/export') {
+      try {
+        const text = core.exportText();
+        const fileName = `SchermoTera-rilevazione-${timestampForFile()}.txt`;
+        sendJson(res, 200, { ok: true, data: { fileName, text, count: core.state.records.length } });
+      } catch (err) {
+        sendJson(res, 500, { ok: false, message: err.message || 'Esportazione non riuscita.' });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/import') {
+      try {
+        const body = await readJson(req, 4 * 1024 * 1024);
+        const text = typeof body.text === 'string' ? body.text : '';
+        if (!text.trim()) {
+          sendJson(res, 400, { ok: false, message: 'File di rilevazione vuoto o non valido.' });
+          return;
+        }
+        const result = core.importText(text);
+        saveState();
+        broadcast();
+        sendJson(res, 200, { ok: true, data: result, state: statePayload() });
+      } catch (err) {
+        sendJson(res, err.status || 500, { ok: false, message: err.message || 'Caricamento non riuscito.' });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/history/clear') {
+      try {
+        const cleared = core.clearHistory();
+        saveState();
+        broadcast();
+        sendJson(res, 200, { ok: true, data: { cleared }, state: statePayload() });
+      } catch (err) {
+        sendJson(res, 500, { ok: false, message: err.message || 'Errore.' });
+      }
+      return;
+    }
+
     if (method === 'POST' && pathname === '/api/upload') {
       try {
         const outcome = await processCode('%%SpecCode16', { format: 'MANUAL' });

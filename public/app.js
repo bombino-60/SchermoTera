@@ -293,6 +293,11 @@
     $('historyCount').textContent = `(${hist.length})`;
     $('historyChevron').textContent = historyOpen ? '▾' : '▸';
     const body = $('historyBody');
+    const clearBtn = $('historyClearBtn');
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', !historyOpen);
+      clearBtn.disabled = hist.length === 0;
+    }
     body.classList.toggle('hidden', !historyOpen);
     if (!historyOpen) return;
     body.innerHTML = '';
@@ -604,6 +609,61 @@
     }
   }
 
+  async function clearHistory() {
+    if (!state || !state.history || state.history.length === 0) return;
+    if (!window.confirm('Cancellare tutta la cronologia letture?')) return;
+    const btn = $('historyClearBtn');
+    btn.disabled = true;
+    try {
+      const res = await api('/api/history/clear', { method: 'POST', body: '{}' });
+      setState(res.state);
+      showToast('Cronologia cancellata.');
+    } catch (err) {
+      showToast(err.message || 'Cancellazione cronologia non riuscita.');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function saveReading() {
+    const btn = $('saveReadingBtn');
+    btn.disabled = true;
+    try {
+      const res = await api('/api/export');
+      const out = res.data || {};
+      const blob = new Blob(['\uFEFF' + (out.text || '')], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = out.fileName || 'SchermoTera-rilevazione.txt';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }, 2000);
+      $('menuPanel').classList.add('hidden');
+      showToast(`Rilevazione salvata: ${a.download} (${out.count ?? 0} letture).`, 5500);
+    } catch (err) {
+      showToast(err.message || 'Salvataggio rilevazione non riuscito.', 5500);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function loadReadingFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = await api('/api/import', { method: 'POST', body: JSON.stringify({ text }) });
+      setState(res.state);
+      const d = res.data || {};
+      const ignored = Array.isArray(d.errors) && d.errors.length > 0 ? ` · ${d.errors.length} righe ignorate` : '';
+      $('menuPanel').classList.add('hidden');
+      showToast(`Rilevazione caricata: ${d.added ?? 0} letture aggiunte${ignored}.`, 5500);
+    } catch (err) {
+      showToast(err.message || 'Caricamento rilevazione non riuscito.', 5500);
+    }
+  }
+
   function applyControlsVisibility(collapsed, persist) {
     controlsCollapsed = Boolean(collapsed);
     const block = $('controlsBlock');
@@ -636,6 +696,14 @@
       $('menuPanel').classList.toggle('hidden');
     });
     $('menuClose').addEventListener('click', () => $('menuPanel').classList.add('hidden'));
+    $('saveReadingBtn').addEventListener('click', saveReading);
+    $('loadReadingBtn').addEventListener('click', () => $('loadReadingInput').click());
+    $('loadReadingInput').addEventListener('change', async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (file) await loadReadingFile(file);
+    });
+    $('historyClearBtn').addEventListener('click', clearHistory);
     $('infoOkBtn').addEventListener('click', closePopup);
     $('infoOverlay').addEventListener('click', (ev) => {
       if (ev.target === $('infoOverlay')) closePopup();
