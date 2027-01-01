@@ -91,6 +91,12 @@ namespace SchermoTeraTyper
         [DllImport("user32.dll")]
         public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
 
+        [DllImport("user32.dll")]
+        public static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
+
+        [DllImport("user32.dll")]
+        public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
         [DllImport("kernel32.dll")]
         public static extern uint GetCurrentThreadId();
     }
@@ -146,6 +152,19 @@ namespace SchermoTeraTyper
             return found;
         }
 
+        /// <summary>Tocco del tasto Alt (senza effetti collaterali) per sbloccare SetForegroundWindow.</summary>
+        private static void TapAlt()
+        {
+            try
+            {
+                const byte VK_MENU = 0x12;
+                const uint KEYEVENTF_KEYUP = 0x0002;
+                Native.keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
+                Native.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+            }
+            catch { }
+        }
+
         /// <summary>Ritorna true se ha cambiato finestra in primo piano.</summary>
         public static bool FocusTarget(string target)
         {
@@ -162,21 +181,21 @@ namespace SchermoTeraTyper
             {
                 if (Native.IsIconic(found)) Native.ShowWindow(found, 9); // SW_RESTORE
                 Native.ShowWindow(found, 5); // SW_SHOW
-                IntPtr curFg = Native.GetForegroundWindow();
-                uint fgPid;
-                uint fgTid = curFg != IntPtr.Zero ? Native.GetWindowThreadProcessId(curFg, out fgPid) : 0;
-                uint targetPid;
-                uint targetTid = Native.GetWindowThreadProcessId(found, out targetPid);
-                uint curTid = Native.GetCurrentThreadId();
-                bool a1 = false, a2 = false;
-                if (fgTid != 0 && fgTid != curTid) a1 = Native.AttachThreadInput(curTid, fgTid, true);
-                if (targetTid != 0 && targetTid != curTid) a2 = Native.AttachThreadInput(curTid, targetTid, true);
+                // Porta in primo piano senza AttachThreadInput (piu' sicuro con Electron/Chromium):
+                // SwitchToThisWindow + SetForegroundWindow e, solo se necessario, il classico
+                // tocco del tasto Alt per sbloccare il foreground lock di Windows.
+                Native.SwitchToThisWindow(found, true);
                 Native.BringWindowToTop(found);
                 Native.SetForegroundWindow(found);
-                if (a1) Native.AttachThreadInput(curTid, fgTid, false);
-                if (a2) Native.AttachThreadInput(curTid, targetTid, false);
+                Thread.Sleep(60);
+                if (Native.GetForegroundWindow() != found)
+                {
+                    TapAlt();
+                    Native.SetForegroundWindow(found);
+                    Native.BringWindowToTop(found);
+                }
                 Thread.Sleep(180);
-                return true;
+                return Native.GetForegroundWindow() == found;
             }
             catch { return false; }
         }
@@ -256,7 +275,8 @@ namespace SchermoTeraTyper
                 {
                     if (i + 1 < text.Length && text[i + 1] == '\n') i++;
                     if (TapVk(VK_RETURN, false)) typed++; else blocked++;
-                    Thread.Sleep(25);
+                    // Piccola pausa tra una riga e l'altra: lascia completare alla pagina l'elaborazione del codice.
+                    Thread.Sleep(i + 1 < text.Length ? 90 : 25);
                 }
                 else if (c == '\n') { if (TapVk(VK_RETURN, false)) typed++; else blocked++; Thread.Sleep(25); }
                 else if (c == '\t') { if (TapVk(VK_TAB, false)) typed++; else blocked++; Thread.Sleep(12); }

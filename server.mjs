@@ -185,10 +185,21 @@ export function createSchermoTeraApp(options = {}) {
    * Simulatore tastiera HID: digita il testo nella finestra attiva del PC tramite
    * dist/SchermoTera-Type.exe (SendInput, come la pistola/TeraD5100-Ricevitore).
    */
+  let typingChain = Promise.resolve();
+
   function typeTextToPc(text) {
+    // Serializza le digitazioni: due invii ravvicinati non devono mai sovrapporsi nella stessa finestra.
     if (typeof options.typeText === 'function') {
-      return Promise.resolve(options.typeText(text));
+      const run = typingChain.then(() => options.typeText(text));
+      typingChain = run.catch(() => {});
+      return run;
     }
+    const run = typingChain.then(() => typeTextToPcNow(text));
+    typingChain = run.catch(() => {});
+    return run;
+  }
+
+  function typeTextToPcNow(text) {
     return new Promise((resolve) => {
       if (process.platform !== 'win32') {
         resolve({ ok: false, typed: 0, failed: 0, skipped: '', target: '', error: 'Simulatore tastiera HID disponibile solo su Windows.' });
