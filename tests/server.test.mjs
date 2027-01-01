@@ -77,7 +77,10 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
   before(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'schermotera-test-'));
     scannerPort = await freePort();
-    app = createSchermoTeraApp({ dataDir, httpPort: 0, scannerPort, discoveryPort: 0, log: () => {} });
+    app = createSchermoTeraApp({
+      dataDir, httpPort: 0, scannerPort, discoveryPort: 0, log: () => {},
+      typeText: async (text) => ({ ok: true, typed: String(text).length, failed: 0, skipped: '', target: 'MOCK' }),
+    });
     const ports = await app.listen();
     base = `http://127.0.0.1:${ports.httpPort}`;
   });
@@ -137,6 +140,9 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
     const up = await fetch(`${base}/api/upload`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const upJson = await up.json();
     assert.equal(upJson.data.kind, 'upload');
+    assert.equal(upJson.data.typing.ok, true);
+    assert.equal(upJson.data.typing.target, 'MOCK');
+    assert.match(upJson.data.message, /digitate come tastiera HID/);
     assert.match(upJson.data.fileName, /^tera-list-\d{8}-\d{6}\.txt$/);
     assert.equal(fs.existsSync(path.join(dataDir, 'outbox', upJson.data.fileName)), true);
     const outText = fs.readFileSync(path.join(dataDir, 'outbox', upJson.data.fileName), 'utf8');
@@ -176,7 +182,10 @@ describe('SchermoTera server: pagina web, API manuale, foto, invio al PC, TCP pi
   it('persistenza stato su disco e ricarica', async () => {
     await scan(base, '8055136822059{L:LOT9|S:301231}**Persist**');
     await app.close();
-    app = createSchermoTeraApp({ dataDir, httpPort: 0, scannerPort: 0, discoveryPort: 0, log: () => {} });
+    app = createSchermoTeraApp({
+      dataDir, httpPort: 0, scannerPort: 0, discoveryPort: 0, log: () => {},
+      typeText: async (text) => ({ ok: true, typed: String(text).length, failed: 0, skipped: '', target: 'MOCK' }),
+    });
     const ports = await app.listen();
     base = `http://127.0.0.1:${ports.httpPort}`;
     const st = await (await fetch(`${base}/api/state`)).json();

@@ -381,7 +381,7 @@
       input.value = '';
       const out = res.data || {};
       if (out.uploadLines) {
-        showToast(out.fileName ? `Lista inviata al PC: ${out.fileName}` : (out.message || 'Lista inviata al PC.'));
+        showToast(out.message || (out.fileName ? `Lista inviata al PC: ${out.fileName}` : 'Lista inviata al PC.'));
       } else if (out.kind === 'data' && out.record) {
         showToast(`Codice acquisito: ${out.record.code}`);
       } else {
@@ -402,7 +402,7 @@
       const res = await api('/api/upload', { method: 'POST', body: '{}' });
       setState(res.state);
       const out = res.data || {};
-      showToast(out.fileName ? `Lista inviata al PC (${out.fileName}).` : (out.message || 'Lista inviata al PC.'));
+      showToast(out.message || (out.fileName ? `Lista inviata al PC (${out.fileName}).` : 'Lista inviata al PC.'));
     } catch (err) {
       showToast(err.message || 'Invio al PC non riuscito.');
     } finally {

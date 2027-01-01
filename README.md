@@ -40,7 +40,7 @@ Nella card **Invia codice a mano (test)** inserisci un codice e premi **Invia**.
 
 Toccando una riga in **MEMORIA** si apre il dettaglio: puoi modificare **Quantità**, **Descrizione articolo**, **Lotto**, **Data di produzione**, **Data di scadenza**, scattare/caricare la **Foto prodotto** (fotocamera del cellulare) e rimuoverla con la X.
 
-- **Invia al PC**: genera il file di uscita in `data/outbox/tera-list-AAAAMMGG-HHMMSS.txt` con le righe codice + metadati + descrizione.
+- **Invia al PC**: agisce come la pistola, cioè un **simulatore di tastiera HID**: digita nella finestra attiva del PC le righe di MEMORIA (codice + metadati lotto/date + descrizione) tramite `dist/SchermoTera-Type.exe` (`SendInput` di Windows, stesso principio di `TeraD5100-Ricevitore.exe`), terminando ogni riga con Invio. Per questo, prima di premere **Invia al PC**, porta in primo piano la finestra di destinazione (es. Magazzino o un campo di testo). La lista viene anche salvata in `data/outbox/tera-list-AAAAMMGG-HHMMSS.txt`. Se l'exe non è presente, ricompilalo con `powershell -ExecutionPolicy Bypass -File scripts\build-typer.ps1`.
 - **Cancella memoria**: svuota MEMORIA e cancella le foto collegate.
 
 ## Ascolto della pistola fisica / bridge
@@ -100,6 +100,9 @@ SchermoTera/
 ├─ public/style.css        stile scuro TeraD5100e
 ├─ public/app.js           interfaccia, dettaglio, foto, SSE
 ├─ public/hid.html / hid.js  cattura HID sul PC
+├─ windows/SchermoTeraTyper.cs  sorgente simulatore tastiera HID (SendInput)
+├─ dist/SchermoTera-Type.exe    eseguibile compilato per "Invia al PC"
+├─ scripts/build-typer.ps1      compilazione exe con csc (.NET Framework 4.x)
 ├─ tests/                  test automatici Node
 └─ avvia-schermotera.bat   avvio rapido Windows
 ```

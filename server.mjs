@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 import { TeraCore } from './lib/teraCore.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -114,6 +115,7 @@ export function createSchermoTeraApp(options = {}) {
   let actualHttpPort = null;
   let actualScannerPort = null;
   let log = options.log || ((...a) => console.log(...a));
+  const typerExe = options.typeExe || process.env.SCHERMOTERA_TYPE_EXE || path.join(__dirname, 'dist', 'SchermoTera-Type.exe');
 
   function photoPath(id) {
     return path.join(photosDir, `${Number(id)}.jpg`);
@@ -172,23 +174,106 @@ export function createSchermoTeraApp(options = {}) {
     return { fileName, filePath };
   }
 
-  function applyOutcome(outcome) {
+  /**
+   * Simulatore tastiera HID: digita il testo nella finestra attiva del PC tramite
+   * dist/SchermoTera-Type.exe (SendInput, come la pistola/TeraD5100-Ricevitore).
+   */
+  function typeTextToPc(text) {
+    if (typeof options.typeText === 'function') {
+      return Promise.resolve(options.typeText(text));
+    }
+    return new Promise((resolve) => {
+      if (process.platform !== 'win32') {
+        resolve({ ok: false, typed: 0, failed: 0, skipped: '', target: '', error: 'Simulatore tastiera HID disponibile solo su Windows.' });
+        return;
+      }
+      if (!fs.existsSync(typerExe)) {
+        resolve({ ok: false, typed: 0, failed: 0, skipped: '', target: '', error: `Simulatore tastiera non trovato (${path.basename(typerExe)}). Esegui scripts/build-typer.ps1.` });
+        return;
+      }
+      let settled = false;
+      let stdout = '';
+      let stderr = '';
+      const finish = (res) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(res);
+      };
+      const child = spawn(typerExe, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch { /* ignore */ }
+        finish({ ok: false, typed: 0, failed: 0, skipped: '', target: '', error: 'Timeout simulatore tastiera.' });
+      }, 120000);
+      child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
+      child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+      child.once('error', (err) => {
+        finish({ ok: false, typed: 0, failed: 0, skipped: '', target: '', error: err.message || 'Avvio simulatore tastiera non riuscito.' });
+      });
+      child.once('close', (code) => {
+        let parsed = null;
+        try {
+          const line = stdout.trim().split(/\r?\n/).filter(Boolean).pop() || '';
+          parsed = JSON.parse(line);
+        } catch { parsed = null; }
+        if (!parsed) {
+          finish({ ok: false, typed: 0, failed: 0, skipped: '', target: '', error: (stderr || stdout || `uscita ${code}`).trim().slice(0, 300) });
+          return;
+        }
+        const failed = Number(parsed.failed) || 0;
+        const ok = code === 0 && failed === 0;
+        finish({
+          ok,
+          typed: Number(parsed.typed) || 0,
+          failed,
+          skipped: String(parsed.skipped || ''),
+          target: String(parsed.target || ''),
+          ...(ok ? {} : { error: parsed.error || `HID bloccato su ${failed} tasti (finestra con privilegi superiori?)` }),
+        });
+      });
+      try {
+        child.stdin.write(String(text ?? ''), 'utf8');
+        child.stdin.end();
+      } catch (err) {
+        try { child.kill(); } catch { /* ignore */ }
+        finish({ ok: false, typed: 0, failed: 0, skipped: '', target: '', error: err.message || 'Scrittura verso simulatore tastiera non riuscita.' });
+      }
+    });
+  }
+
+  async function applyOutcome(outcome) {
     if (!outcome) return outcome;
     if (outcome.cleared) {
       for (const r of outcome.cleared) deletePhoto(r.id);
     }
     if (outcome.uploadLines) {
-      const file = writeOutbox(outcome.uploadLines);
-      outcome.fileName = file.fileName;
+      if (outcome.uploadLines.length === 0) {
+        outcome.typing = { ok: true, typed: 0, failed: 0, skipped: '', target: '' };
+        outcome.message = 'Memoria vuota: nessun codice da digitare al PC.';
+      } else {
+        const file = writeOutbox(outcome.uploadLines);
+        outcome.fileName = file.fileName;
+        outcome.typing = await typeTextToPc(outcome.uploadLines.join(''));
+        if (outcome.typing.ok) {
+          const target = outcome.typing.target ? ` in [${outcome.typing.target}]` : '';
+          outcome.message = `Invio al PC: ${outcome.uploadLines.length} righe digitate come tastiera HID${target} (${outcome.typing.typed} tasti). File: ${file.fileName}`;
+        } else {
+          outcome.message = `Invio al PC non riuscito: ${outcome.typing.error || 'errore HID'}. Lista salvata in ${file.fileName}`;
+        }
+        const last = core.state.history[core.state.history.length - 1];
+        if (last && String(last.raw || '').toUpperCase().startsWith('%%SPECCODE16')) {
+          last.message = outcome.message;
+        }
+      }
     }
     saveState();
     broadcast();
     return outcome;
   }
 
-  function processCode(text, opts = {}) {
+  async function processCode(text, opts = {}) {
     const outcome = core.processInput(text, opts);
-    return applyOutcome(outcome);
+    return await applyOutcome(outcome);
   }
 
   function tcpLineHandler(msg) {
@@ -261,7 +346,7 @@ export function createSchermoTeraApp(options = {}) {
           sendJson(res, 400, { ok: false, message: 'Inserisci un codice.' });
           return;
         }
-        const outcome = processCode(code, { format: String(body.format || 'MANUAL') });
+        const outcome = await processCode(code, { format: String(body.format || 'MANUAL') });
         sendJson(res, 200, { ok: true, data: outcome, state: statePayload() });
       } catch (err) {
         sendJson(res, err.status || 500, { ok: false, message: err.message || 'Errore.' });
@@ -271,7 +356,7 @@ export function createSchermoTeraApp(options = {}) {
 
     if (method === 'POST' && pathname === '/api/upload') {
       try {
-        const outcome = processCode('%%SpecCode16', { format: 'MANUAL' });
+        const outcome = await processCode('%%SpecCode16', { format: 'MANUAL' });
         sendJson(res, 200, { ok: true, data: outcome, state: statePayload() });
       } catch (err) {
         sendJson(res, 500, { ok: false, message: err.message || 'Errore.' });
